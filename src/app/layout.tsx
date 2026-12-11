@@ -3,6 +3,7 @@ import "./globals.css";
 import Providers from "@/store/Provider";
 import { Loader } from "@/components/loader";
 import PwaRegister from "@/components/pwa/PwaRegister";
+import HolidayFestive from "@/components/festive/HolidayFestive";
 
 interface RootLayoutProps {
   children: React.ReactNode;
@@ -33,6 +34,8 @@ export default function RootLayout({ children }: RootLayoutProps) {
         <Loader>
           <Providers>
             <PwaRegister />
+            {/* Holiday festive overlay + bell sound. Disable by commenting the HOLIDAY block in globals.css */}
+            <HolidayFestive />
             <div>{children}</div>
           </Providers>
         </Loader>
