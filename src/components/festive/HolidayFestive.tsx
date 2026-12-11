@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 /**
  * HolidayFestive
  * --------------
- * Festive Christmas / New Year overlay + small bell sound.
+ * Festive Christmas / New Year overlay + small sleigh-bell sound.
  *
  * HOW TO DISABLE AFTER THE HOLIDAYS:
  * 1) In `front/src/app/globals.css`, comment the block marked
@@ -25,14 +25,14 @@ export default function HolidayFestive() {
     if (flag !== "1") return;
     setEnabled(true);
 
-    // Play a short, gentle bell sound once per session.
-    const KEY = "holiday-bells-played-v1";
+    // Play a short, gentle sleigh-bell sound once per session.
+    const KEY = "holiday-bells-played-v2";
     if (sessionStorage.getItem(KEY)) return;
 
     let played = false;
     let ctxRef: AudioContext | null = null;
 
-    const doPlay = async () => {
+    const playSleighBells = async () => {
       if (played) return;
       try {
         const AudioCtx =
@@ -45,7 +45,6 @@ export default function HolidayFestive() {
           try {
             await ctx.resume();
           } catch {
-            // Still blocked (no user gesture) - will retry on interaction.
             return;
           }
         }
@@ -53,74 +52,85 @@ export default function HolidayFestive() {
 
         const master = ctx.createGain();
         master.connect(ctx.destination);
-
-        // Soft fade in/out of master to avoid clicks.
         const now = ctx.currentTime;
         master.gain.setValueAtTime(0.0001, now);
-        master.gain.exponentialRampToValueAtTime(0.18, now + 0.08);
-        master.gain.setValueAtTime(0.18, now + 3.2);
-        master.gain.exponentialRampToValueAtTime(0.0001, now + 4.2);
+        master.gain.exponentialRampToValueAtTime(0.32, now + 0.06);
+        master.gain.setValueAtTime(0.32, now + 2.6);
+        master.gain.exponentialRampToValueAtTime(0.0001, now + 3.6);
 
-        // Simple bell-like notes (a small festive jingle).
-        const notes = [
-          { f: 1046.5, t: 0.0, d: 1.1 }, // C6
-          { f: 1318.5, t: 0.25, d: 1.1 }, // E6
-          { f: 1568.0, t: 0.5, d: 1.3 }, // G6
-          { f: 2093.0, t: 0.85, d: 1.6 }, // C7
-          { f: 1568.0, t: 1.35, d: 1.1 }, // G6
-          { f: 1760.0, t: 1.6, d: 1.2 }, // A6
-          { f: 1568.0, t: 1.9, d: 1.6 }, // G6
-          { f: 1318.5, t: 2.5, d: 1.4 }, // E6
-          { f: 1046.5, t: 2.9, d: 1.6 }, // C6
+        // Create a short noise buffer for the "shaker" texture of sleigh bells.
+        const noiseBuffer = ctx.createBuffer(1, ctx.sampleRate * 0.2, ctx.sampleRate);
+        const data = noiseBuffer.getChannelData(0);
+        for (let i = 0; i < data.length; i++) {
+          data[i] = Math.random() * 2 - 1;
+        }
+
+        const triggerJingle = (time: number, intensity: number) => {
+          // Metallic bell partials (inharmonic) for the "jingle" character.
+          const partials = [523.25, 659.25, 783.99, 1046.5, 1318.5, 1568, 2093, 2637];
+          partials.forEach((f, idx) => {
+            const osc = ctx.createOscillator();
+            const g = ctx.createGain();
+            osc.type = "sine";
+            // Slight detune for a natural bell cluster.
+            osc.frequency.value = f * (1 + (idx % 2 === 0 ? 0.003 : -0.004));
+            const peak = (0.035 / (1 + idx * 0.35)) * intensity;
+            const dur = 0.18 + (idx % 3) * 0.06;
+            g.gain.setValueAtTime(0.0001, time);
+            g.gain.exponentialRampToValueAtTime(peak, time + 0.005);
+            g.gain.exponentialRampToValueAtTime(0.0001, time + dur);
+            osc.connect(g);
+            g.connect(master);
+            osc.start(time);
+            osc.stop(time + dur + 0.02);
+          });
+
+          // Noise burst for the sleigh-bell shaker texture.
+          const noise = ctx.createBufferSource();
+          noise.buffer = noiseBuffer;
+          const band = ctx.createBiquadFilter();
+          band.type = "bandpass";
+          band.frequency.value = 4500;
+          band.Q.value = 1.2;
+          const ng = ctx.createGain();
+          ng.gain.setValueAtTime(0.0001, time);
+          ng.gain.exponentialRampToValueAtTime(0.12 * intensity, time + 0.004);
+          ng.gain.exponentialRampToValueAtTime(0.0001, time + 0.12);
+          noise.connect(band);
+          band.connect(ng);
+          ng.connect(master);
+          noise.start(time);
+          noise.stop(time + 0.15);
+        };
+
+        // Rhythm: several "jingling" bursts like sleigh bells passing by.
+        // A quick shake pattern repeated a few times.
+        const pattern = [
+          0.0, 0.07, 0.14, 0.22, 0.30, 0.38, 0.48,
+          0.72, 0.79, 0.86, 0.94, 1.02, 1.10, 1.20,
+          1.50, 1.57, 1.64, 1.72, 1.80, 1.90,
+          2.20, 2.28, 2.36, 2.46, 2.58,
         ];
-
-        notes.forEach(({ f, t, d }) => {
-          const osc = ctx.createOscillator();
-          const gain = ctx.createGain();
-          // Two partials for a bell-ish timbre.
-          const osc2 = ctx.createOscillator();
-          const gain2 = ctx.createGain();
-
-          osc.type = "sine";
-          osc.frequency.value = f;
-          osc2.type = "sine";
-          osc2.frequency.value = f * 2.76; // inharmonic partial
-
-          const start = now + t;
-          const end = start + d;
-          gain.gain.setValueAtTime(0.0001, start);
-          gain.gain.exponentialRampToValueAtTime(0.55, start + 0.01);
-          gain.gain.exponentialRampToValueAtTime(0.0001, end);
-
-          gain2.gain.setValueAtTime(0.0001, start);
-          gain2.gain.exponentialRampToValueAtTime(0.12, start + 0.01);
-          gain2.gain.exponentialRampToValueAtTime(0.0001, end);
-
-          osc.connect(gain);
-          osc2.connect(gain2);
-          gain.connect(master);
-          gain2.connect(master);
-          osc.start(start);
-          osc2.start(start);
-          osc.stop(end + 0.05);
-          osc2.stop(end + 0.05);
+        pattern.forEach((t, i) => {
+          // Slightly vary intensity for a natural feel.
+          const intensity = 0.75 + ((i % 4) * 0.08);
+          triggerJingle(now + t, Math.min(1.1, intensity));
         });
 
         played = true;
         sessionStorage.setItem(KEY, "1");
         removeListeners();
 
-        // Close the context after the sound finishes.
         window.setTimeout(() => {
           ctx.close().catch(() => {});
-        }, 5000);
+        }, 4500);
       } catch {
         // Ignore - sound is decorative only.
       }
     };
 
     const onInteract = () => {
-      void doPlay();
+      void playSleighBells();
     };
     const removeListeners = () => {
       window.removeEventListener("pointerdown", onInteract);
@@ -130,7 +140,7 @@ export default function HolidayFestive() {
 
     // Defer slightly so the page settles, then try. If blocked, wait for interaction.
     const timer = window.setTimeout(() => {
-      void doPlay();
+      void playSleighBells();
       if (!played) {
         window.addEventListener("pointerdown", onInteract);
         window.addEventListener("keydown", onInteract);
@@ -138,7 +148,6 @@ export default function HolidayFestive() {
       }
     }, 800);
 
-    // Safety: if it played quickly (sync path unlikely but just in case), clean up.
     const cleanupCheck = window.setTimeout(() => {
       if (played) removeListeners();
     }, 1200);
@@ -148,7 +157,6 @@ export default function HolidayFestive() {
       window.clearTimeout(cleanupCheck);
       removeListeners();
       if (ctxRef && ctxRef.state !== "closed") {
-        // Don't close if playing was started; it will close itself. Only close orphan suspended ctx.
         if (!played) ctxRef.close().catch(() => {});
       }
     };
@@ -161,20 +169,6 @@ export default function HolidayFestive() {
 
   return (
     <div className="holiday-festive-root" aria-hidden="true">
-      <div className="holiday-garland">
-        <span className="holiday-garland-bulb b1" />
-        <span className="holiday-garland-bulb b2" />
-        <span className="holiday-garland-bulb b3" />
-        <span className="holiday-garland-bulb b4" />
-        <span className="holiday-garland-bulb b5" />
-        <span className="holiday-garland-bulb b6" />
-        <span className="holiday-garland-bulb b7" />
-        <span className="holiday-garland-bulb b8" />
-        <span className="holiday-garland-bulb b9" />
-        <span className="holiday-garland-bulb b10" />
-        <span className="holiday-garland-bulb b11" />
-        <span className="holiday-garland-bulb b12" />
-      </div>
       <div className="holiday-snow" aria-hidden="true">
         {flakes.map((i) => (
           <span key={i} className={`holiday-flake f${i + 1}`}>
