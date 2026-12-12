@@ -32,6 +32,14 @@ const EventDetailPage = () => {
   });
   const [regLoading, setRegLoading] = useState(false);
   const [regDone, setRegDone] = useState<string | null>(null);
+  const [guestForm, setGuestForm] = useState({
+    first_name: "",
+    last_name: "",
+    email: "",
+    phone: "",
+    consent_contact: false,
+  });
+  const [guestBuying, setGuestBuying] = useState(false);
 
   useEffect(() => {
     // Pré-remplir les champs vides quand le compte est chargé (redux asynchrone)
@@ -81,6 +89,78 @@ const EventDetailPage = () => {
       toast.error(err.response?.data?.message || "Erreur lors de l'achat");
     } finally {
       setBuying(false);
+    }
+  };
+
+  const handleGuestBuyTicket = async () => {
+    if (!event) return;
+
+    if (
+      !guestForm.first_name.trim() ||
+      !guestForm.last_name.trim() ||
+      !guestForm.phone.trim()
+    ) {
+      toast.error("Renseignez votre nom, prénom et numéro de téléphone.");
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(guestForm.email.trim())) {
+      toast.error("Renseignez une adresse email valide.");
+      return;
+    }
+
+    setGuestBuying(true);
+    try {
+      const ticketTypes = event.ticket_types || event.ticketTypes || [];
+      const payload: {
+        event_id: number;
+        quantity: number;
+        ticket_type_id?: number;
+        type?: string;
+        first_name: string;
+        last_name: string;
+        email: string;
+        phone: string;
+        consent_contact: boolean;
+      } = {
+        event_id: event.id,
+        quantity,
+        first_name: guestForm.first_name.trim(),
+        last_name: guestForm.last_name.trim(),
+        email: guestForm.email.trim(),
+        phone: guestForm.phone.trim(),
+        consent_contact: guestForm.consent_contact,
+      };
+
+      if (ticketTypes.length > 0) {
+        if (!selectedTicketTypeId) {
+          toast.error("Choisissez un type de billet");
+          setGuestBuying(false);
+          return;
+        }
+        payload.ticket_type_id = selectedTicketTypeId;
+      } else {
+        payload.type = "standard";
+      }
+
+      const res = await paymentsApi.buyGuestTicket(payload);
+      const data = res.data;
+      if (data.paymentUrl) {
+        window.location.href = data.paymentUrl;
+      } else if (data.tickets && data.transactionRef && data.guestToken) {
+        // Billet gratuit : on passe par la page de confirmation pour
+        // déclencher le téléchargement automatique et l’affichage des QR codes.
+        window.location.href = `/paiement/confirmation?type=ticket&ref=${encodeURIComponent(
+          data.transactionRef
+        )}&guest=1&token=${encodeURIComponent(data.guestToken)}`;
+      } else if (data.tickets) {
+        toast.success(data.message || "Billets obtenus !");
+      }
+    } catch (err: any) {
+      toast.error(
+        err.response?.data?.message || "Erreur lors de l'achat du billet"
+      );
+    } finally {
+      setGuestBuying(false);
     }
   };
 
@@ -564,7 +644,7 @@ const EventDetailPage = () => {
                       <i className="fi fi-rr-ban me-2"></i>
                       Cet événement est complet : il n&apos;y a plus de billets disponibles.
                     </div>
-                  ) : !isReferencedEvent && availableTickets !== 0 && isAuthenticated ? (
+                  ) : !isReferencedEvent && availableTickets !== 0 ? (
                     <>
                       <div className="mt-3 mb-2">
                         {ticketTypes.length > 0 ? (
@@ -602,6 +682,97 @@ const EventDetailPage = () => {
                           style={{ borderRadius: "8px", fontSize: "14px" }}
                         />
                       </div>
+
+                      {!isAuthenticated && (
+                        <div className="mt-3 mb-2">
+                          <div
+                            className="alert alert-light border mb-3"
+                            role="alert"
+                            style={{ borderRadius: "10px", fontSize: "13px" }}
+                          >
+                            <i className="fi fi-rr-info me-2" style={{ color: "var(--nolva-gold)" }}></i>
+                            Pas besoin de compte : votre billet sera envoyé à l’adresse email
+                            renseignée et téléchargé automatiquement après le paiement.
+                          </div>
+                          <div className="row g-2">
+                            <div className="col-6">
+                              <label className="form-label fw-semibold" style={{ fontSize: "13px" }}>
+                                Nom *
+                              </label>
+                              <input
+                                type="text"
+                                className="form-control"
+                                placeholder="Votre nom"
+                                value={guestForm.last_name}
+                                onChange={(e) =>
+                                  setGuestForm({ ...guestForm, last_name: e.target.value })
+                                }
+                                style={{ borderRadius: "8px", fontSize: "14px" }}
+                              />
+                            </div>
+                            <div className="col-6">
+                              <label className="form-label fw-semibold" style={{ fontSize: "13px" }}>
+                                Prénom *
+                              </label>
+                              <input
+                                type="text"
+                                className="form-control"
+                                placeholder="Votre prénom"
+                                value={guestForm.first_name}
+                                onChange={(e) =>
+                                  setGuestForm({ ...guestForm, first_name: e.target.value })
+                                }
+                                style={{ borderRadius: "8px", fontSize: "14px" }}
+                              />
+                            </div>
+                            <div className="col-12">
+                              <label className="form-label fw-semibold" style={{ fontSize: "13px" }}>
+                                Adresse email *
+                              </label>
+                              <input
+                                type="email"
+                                className="form-control"
+                                placeholder="Ex : votrenom@gmail.com"
+                                value={guestForm.email}
+                                onChange={(e) =>
+                                  setGuestForm({ ...guestForm, email: e.target.value })
+                                }
+                                style={{ borderRadius: "8px", fontSize: "14px" }}
+                              />
+                            </div>
+                            <div className="col-12">
+                              <label className="form-label fw-semibold" style={{ fontSize: "13px" }}>
+                                Numéro de téléphone *
+                              </label>
+                              <input
+                                type="tel"
+                                className="form-control"
+                                placeholder="Ex : +229 01 00 00 00 00"
+                                value={guestForm.phone}
+                                onChange={(e) =>
+                                  setGuestForm({ ...guestForm, phone: e.target.value })
+                                }
+                                style={{ borderRadius: "8px", fontSize: "14px" }}
+                              />
+                            </div>
+                          </div>
+                          <div className="form-check mt-3" style={{ fontSize: "12px" }}>
+                            <input
+                              className="form-check-input"
+                              type="checkbox"
+                              id="guest-consent-contact"
+                              checked={guestForm.consent_contact}
+                              onChange={(e) =>
+                                setGuestForm({ ...guestForm, consent_contact: e.target.checked })
+                              }
+                            />
+                            <label className="form-check-label" htmlFor="guest-consent-contact">
+                              J’accepte que l’organisateur puisse me contacter au sujet de l’événement.
+                            </label>
+                          </div>
+                        </div>
+                      )}
+
                       {unitPrice > 0 ? (
                         <p style={{ fontSize: "13px", fontWeight: 600, margin: "8px 0" }}>
                           Total : {(unitPrice * quantity).toLocaleString("fr-FR")} FCFA
@@ -619,20 +790,28 @@ const EventDetailPage = () => {
                       ) : null}
                       <button
                         className="gi-btn-1 nolva-btn-reserve w-100"
-                        onClick={handleBuyTicket}
-                        disabled={buying}
+                        onClick={isAuthenticated ? handleBuyTicket : handleGuestBuyTicket}
+                        disabled={isAuthenticated ? buying : guestBuying}
                       >
-                        {buying ? (
+                        {(isAuthenticated ? buying : guestBuying) ? (
                           <><Spinner /> Traitement...</>
                         ) : (
                           <><i className="fi fi-rr-ticket"></i> {isFreeTicket ? "Obtenir un billet gratuit" : "Acheter un billet"}</>
                         )}
                       </button>
+                      {!isAuthenticated && (
+                        <p
+                          className="small text-muted mt-2 mb-0 text-center"
+                          style={{ fontSize: "12px" }}
+                        >
+                          Vous avez déjà un compte ?{" "}
+                          <Link href="/login" style={{ color: "var(--nolva-gold-dark)", fontWeight: 600 }}>
+                            Connectez-vous
+                          </Link>{" "}
+                          pour retrouver vos billets dans votre dashboard.
+                        </p>
+                      )}
                     </>
-                  ) : !isReferencedEvent && !isAuthenticated ? (
-                    <Link href="/login" className="gi-btn-1 w-100 mt-3 d-block text-center">
-                      Connexion pour acheter
-                    </Link>
                   ) : null}
                 </div>
               </div>

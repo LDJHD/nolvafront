@@ -34,7 +34,8 @@ function HeroSlider() {
           <div className="nolva-hero-content">
             <p className="nolva-hero-tagline">TOUT L’ÉVÉNEMENTIEL, UNE SEULE PLATEFORME.</p>
             <h1 className="nolva-hero-title">
-              Votre événement, de l’idée au jour J.<br /><br />
+              Votre événement, de l’idée au jour J.
+              <br />
               <span>Prestataires, événements et assistance intelligente réunis sur NOLVA</span>
             </h1>
             {/* <p className="nolva-hero-subtitle">

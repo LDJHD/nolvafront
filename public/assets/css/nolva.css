@@ -408,7 +408,7 @@ a.nolva-btn-reserve:hover {
    HERO SECTION
    ============================================ */
 .nolva-hero {
-  background: linear-gradient(135deg, var(--nolva-primary-dark) 0%, var(--nolva-primary) 45%, var(--nolva-dark) 100%);
+  background: linear-gradient(135deg, #3D1F6E 0%, #5b3a9e 55%, #4a2d82 100%);
   min-height: 580px;
   display: flex;
   align-items: center;
@@ -418,22 +418,24 @@ a.nolva-btn-reserve:hover {
 .nolva-hero::before {
   content: '';
   position: absolute;
-  top: -50%;
-  right: -20%;
-  width: 600px;
-  height: 600px;
+  top: -40%;
+  right: -15%;
+  width: 700px;
+  height: 700px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(201, 162, 39, 0.2) 0%, transparent 70%);
+  background: rgba(201, 162, 39, 0.08);
+  pointer-events: none;
 }
 .nolva-hero::after {
   content: '';
   position: absolute;
   bottom: -30%;
   left: -10%;
-  width: 400px;
-  height: 400px;
+  width: 500px;
+  height: 500px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(214, 179, 90, 0.14) 0%, transparent 70%);
+  background: rgba(255, 255, 255, 0.04);
+  pointer-events: none;
 }
 .nolva-hero-overlay {
   position: relative;
@@ -441,36 +443,39 @@ a.nolva-btn-reserve:hover {
   width: 100%;
   padding: 70px 0;
 }
-.nolva-hero-content { max-width: 720px; }
+.nolva-hero-content { max-width: 700px; }
 .nolva-hero-tagline {
-  color: #e31e24;
-  font-size: 12px;
-  font-weight: 700;
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 13px;
+  font-weight: 600;
   letter-spacing: 3px;
   text-transform: uppercase;
   margin-bottom: 20px;
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
 }
 .nolva-hero-tagline::before {
   content: '';
-  width: 30px;
+  width: 40px;
   height: 2px;
-  background: #e31e24;
+  background: var(--nolva-gold);
+  display: inline-block;
 }
 .nolva-hero-title {
-  font-size: 50px;
-  font-weight: 900;
+  font-size: clamp(34px, 4.2vw, 52px);
+  font-weight: 800;
   color: #fff;
-  line-height: 1.1;
+  line-height: 1.12;
   margin-bottom: 20px;
   letter-spacing: -1px;
 }
-.nolva-hero-title span { color: var(--nolva-gold); }
+.nolva-hero-title span {
+  color: var(--nolva-gold-light);
+}
 .nolva-hero-subtitle {
   font-size: 17px;
-  color: rgba(255,255,255,0.65);
+  color: rgba(255, 255, 255, 0.72);
   margin-bottom: 40px;
   line-height: 1.7;
   max-width: 560px;
@@ -478,17 +483,15 @@ a.nolva-btn-reserve:hover {
 
 /* Search bar hero */
 .nolva-search-bar {
-  background: rgba(255,255,255,0.97);
-  backdrop-filter: blur(10px);
-  border-radius: 60px;
-  padding: 6px 6px 6px 24px;
-  box-shadow: 0 15px 50px rgba(0,0,0,0.35);
+  background: #fff;
+  border-radius: 16px;
+  padding: 8px 8px 8px 24px;
   display: flex;
   align-items: center;
   gap: 0;
-  max-width: 680px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.25);
+  max-width: 700px;
   margin-bottom: 40px;
-  border: 1px solid rgba(255,255,255,0.1);
 }
 .nolva-search-field {
   display: flex;
@@ -498,7 +501,7 @@ a.nolva-btn-reserve:hover {
   padding: 6px 12px;
   min-width: 0;
 }
-.nolva-search-field i { color: var(--nolva-gray-light); font-size: 15px; }
+.nolva-search-field i { color: var(--nolva-gold); font-size: 16px; flex-shrink: 0; }
 .nolva-search-select {
   border: none !important;
   outline: none !important;
@@ -514,16 +517,16 @@ a.nolva-btn-reserve:hover {
 .nolva-search-divider {
   width: 1px;
   height: 28px;
-  background: var(--nolva-border);
+  background: #e5e7eb;
   flex-shrink: 0;
   margin: 0 4px;
 }
 .nolva-search-btn {
-  background: var(--nolva-red) !important;
+  background: var(--nolva-gold) !important;
   border: none !important;
-  color: #fff !important;
-  border-radius: 50px !important;
-  padding: 12px 28px !important;
+  color: #1a1a1a !important;
+  border-radius: 12px !important;
+  padding: 14px 28px !important;
   font-weight: 700;
   font-size: 14px;
   white-space: nowrap;
@@ -531,58 +534,52 @@ a.nolva-btn-reserve:hover {
   align-items: center;
   gap: 8px;
   cursor: pointer;
-  transition: var(--nolva-transition);
-  box-shadow: 0 4px 15px rgba(61, 31, 110, 0.35);
+  transition: all 0.25s ease;
 }
 .nolva-search-btn:hover {
-  background: var(--nolva-red-dark) !important;
-  transform: scale(1.03);
+  background: var(--nolva-gold-dark) !important;
+  color: #fff !important;
+  transform: translateY(-1px);
+  box-shadow: 0 8px 24px rgba(201, 162, 39, 0.35);
 }
 
 /* Hero stats */
 .nolva-hero-stats {
   display: flex;
   align-items: center;
-  gap: 24px;
+  gap: 32px;
+  flex-wrap: wrap;
 }
-.nolva-stat { text-align: center; }
+.nolva-stat { text-align: left; }
 .nolva-stat strong {
   display: block;
-  font-size: 28px;
-  font-weight: 900;
+  font-size: 14px;
+  font-weight: 800;
   color: #fff;
-  line-height: 1;
+  line-height: 1.2;
   margin-bottom: 4px;
+  letter-spacing: 1.4px;
 }
-.nolva-stat span { font-size: 12px; color: rgba(255,255,255,0.5); text-transform: uppercase; letter-spacing: 0.5px; }
-.nolva-stat-divider {
-  width: 1px;
-  height: 40px;
-  background: rgba(255,255,255,0.12);
+.nolva-stat span {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.6);
 }
+.nolva-stat-divider { display: none; }
 
-/* Tablettes : titre fluide, une ligne par segment */
 @media (max-width: 992px) {
-  .nolva-hero-title {
-    font-size: clamp(13px, 4.3vw, 24px);
-    letter-spacing: -0.5px;
-    line-height: 1.3;
-  }
-  .nolva-hero-title span { font-size: 0.85em; }
-  .nolva-hero-stats { gap: 16px; }
-  .nolva-stat strong { font-size: 20px; }
-  .nolva-stat span { font-size: 11px; }
+  .nolva-hero-title { font-size: clamp(30px, 5vw, 42px); letter-spacing: -0.7px; line-height: 1.14; }
+  .nolva-hero-title span { font-size: 0.9em; }
+  .nolva-hero-stats { gap: 20px; }
 }
 
 @media (max-width: 768px) {
   .nolva-hero { min-height: 440px; }
   .nolva-hero-overlay { padding: 40px 0; }
-  .nolva-hero-title { font-size: clamp(13px, 4.3vw, 18px); line-height: 1.3; }
+  .nolva-hero-title { font-size: clamp(26px, 7.4vw, 34px); line-height: 1.14; }
   .nolva-hero-subtitle { font-size: 14px; margin-bottom: 28px; }
-  .nolva-hero-stats { flex-wrap: nowrap; gap: 12px; justify-content: center; }
-  .nolva-stat strong { font-size: 15px; }
-  .nolva-stat span { font-size: 9px; letter-spacing: 0.3px; }
-  .nolva-stat-divider { display: none; }
+  .nolva-hero-stats { gap: 16px; justify-content: flex-start; }
+  .nolva-stat strong { font-size: 12px; letter-spacing: 0.8px; }
+  .nolva-stat span { font-size: 11px; }
   .nolva-search-bar { flex-direction: column; border-radius: var(--nolva-radius-lg); padding: 12px; gap: 8px; }
   .nolva-search-field { width: 100%; padding: 6px; }
   .nolva-search-divider { width: 100%; height: 1px; margin: 2px 0; }

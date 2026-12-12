@@ -115,6 +115,22 @@ export const paymentsApi = {
     quantity?: number
   }) => api.post('/payments/ticket/buy', data),
   confirmTicket: (data: { transaction_ref: string }) => api.post('/payments/ticket/confirm', data),
+  // Achat sans compte (invité)
+  buyGuestTicket: (data: {
+    event_id: number
+    ticket_type_id?: number
+    type?: string
+    quantity?: number
+    first_name: string
+    last_name: string
+    email: string
+    phone: string
+    consent_contact?: boolean
+  }) => api.post('/payments/ticket/buy-guest', data),
+  confirmGuestTicket: (data: { transaction_ref: string; guest_token: string }) =>
+    api.post('/payments/ticket/confirm-guest', data),
+  publicTicket: (reference: string, token: string) =>
+    api.get(`/payments/ticket/public/${reference}`, { params: { token } }),
   // Réservations prestataire
   initiateReservation: (reservationId: number) => api.post(`/payments/reservation/${reservationId}/initiate`),
   confirmReservation: (data: { transaction_ref: string }) => api.post('/payments/reservation/confirm', data),

@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Breadcrumb from "@/components/breadcrumb/Breadcrumb";
 import Spinner from "@/components/button/Spinner";
@@ -7,23 +7,67 @@ import Link from "next/link";
 import { paymentsApi } from "@/lib/api";
 import { useSelector } from "react-redux";
 import { RootState } from "@/store";
-import { downloadPaymentProof } from "@/lib/downloadPaymentProof";
+import { downloadPaymentProof, downloadTicketsProof } from "@/lib/downloadPaymentProof";
 
 const PaymentConfirmationPage = () => {
   const searchParams = useSearchParams();
   const type = searchParams.get("type"); // "ticket" ou "reservation"
   const ref = searchParams.get("ref"); // transaction reference
   const sandbox = searchParams.get("sandbox");
+  const guestToken = searchParams.get("token");
+  const isGuest = searchParams.get("guest") === "1" && Boolean(guestToken);
 
   const [loading, setLoading] = useState(true);
   const [result, setResult] = useState<any>(null);
   const [error, setError] = useState<string | null>(null);
   const [hasStoredToken, setHasStoredToken] = useState<boolean | null>(null);
+  const autoDownloaded = useRef(false);
 
   const isAuthenticated = useSelector(
     (state: RootState) => state.auth.isAuthenticated
   );
-  const canConfirmPayment = isAuthenticated || hasStoredToken === true;
+  const canConfirmPayment = isAuthenticated || hasStoredToken === true || isGuest;
+
+  const downloadTickets = () => {
+    if (!result) return;
+    const list = result.tickets?.length
+      ? result.tickets
+      : result.ticket
+        ? [result.ticket]
+        : [];
+    if (!list.length) return;
+
+    downloadTicketsProof({
+      eventTitle: result.event?.title || result.ticket?.event?.title,
+      eventDate: result.event?.event_date
+        ? new Date(result.event.event_date).toLocaleDateString("fr-FR")
+        : null,
+      location: result.event?.location || result.event?.city,
+      buyerName: result.buyer
+        ? `${result.buyer.firstName || ""} ${result.buyer.lastName || ""}`.trim()
+        : null,
+      transactionReference: result.transaction?.reference || ref,
+      tickets: list,
+      fileName: `billets-${result.transaction?.reference || ref || "nolva"}`,
+    });
+  };
+
+  // Téléchargement automatique dès que le paiement est confirmé.
+  useEffect(() => {
+    if (!result || type !== "ticket") return;
+    if (autoDownloaded.current) return;
+    const list = result.tickets?.length
+      ? result.tickets
+      : result.ticket
+        ? [result.ticket]
+        : [];
+    if (!list.length) return;
+
+    autoDownloaded.current = true;
+    const timer = window.setTimeout(() => downloadTickets(), 700);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [result, type]);
 
   useEffect(() => {
     setHasStoredToken(!!localStorage.getItem("nolva_token"));
@@ -80,7 +124,12 @@ const PaymentConfirmationPage = () => {
         try {
           let res;
           if (type === "ticket") {
-            res = await paymentsApi.confirmTicket({ transaction_ref: ref });
+            res = isGuest
+              ? await paymentsApi.confirmGuestTicket({
+                  transaction_ref: ref,
+                  guest_token: guestToken as string,
+                })
+              : await paymentsApi.confirmTicket({ transaction_ref: ref });
           } else {
             res = await paymentsApi.confirmReservation({ transaction_ref: ref });
           }
@@ -112,7 +161,7 @@ const PaymentConfirmationPage = () => {
     return () => {
       cancelled = true;
     };
-  }, [ref, type, canConfirmPayment, hasStoredToken]);
+  }, [ref, type, canConfirmPayment, hasStoredToken, isGuest, guestToken]);
 
   if (loading) {
     return (
@@ -187,6 +236,20 @@ const PaymentConfirmationPage = () => {
                       <h4 style={{ marginBottom: "12px" }}>
                         {result.message || "Paiement confirme !"}
                       </h4>
+
+                      {isGuest && (
+                        <div
+                          className="alert alert-success"
+                          role="alert"
+                          style={{ borderRadius: "10px", fontSize: "13px", textAlign: "left" }}
+                        >
+                          <i className="fi fi-rr-envelope me-2"></i>
+                          Vos billets ont été envoyés à{" "}
+                          <strong>{result.buyer?.email || "l’adresse indiquée"}</strong>.
+                          Le téléchargement a démarré automatiquement. Vous pouvez aussi
+                          les retrouver à tout moment grâce au lien reçu par email.
+                        </div>
+                      )}
 
                       {/* Détails ticket */}
                       {result.ticket && (
@@ -269,9 +332,14 @@ const PaymentConfirmationPage = () => {
                           </button>
                         )}
                         {type === "ticket" ? (
-                          <Link href="/evenements" className="gi-btn-1">
-                            <i className="fi fi-rr-calendar"></i> Mes evenements
-                          </Link>
+                          <>
+                            <button type="button" className="gi-btn-1" onClick={downloadTickets}>
+                              <i className="fi fi-rr-download"></i> Télécharger mes billets
+                            </button>
+                            <Link href="/evenements" className="gi-btn-2">
+                              <i className="fi fi-rr-calendar"></i> Mes evenements
+                            </Link>
+                          </>
                         ) : (
                           <Link href="/prestataires" className="gi-btn-1">
                             <i className="fi fi-rr-briefcase"></i> Mes
