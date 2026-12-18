@@ -412,7 +412,7 @@ const EventDetailPage = () => {
                 </div>
 
                 {/* Prix et billets */}
-                <div className="nolva-event-ticket-box">
+                <div className="nolva-event-ticket-box" id="billets" style={{ scrollMarginTop: 90 }}>
                   {isReferencedEvent ? (
                     <div
                       className="alert alert-light border mt-3 mb-2"
@@ -905,6 +905,42 @@ const EventDetailPage = () => {
           </div>
         </section>
       )}
+      {/* Action principale fixée en bas de l'écran sur smartphone (refonte NOLVA) */}
+      <div className="nv-scope">
+        <div className="nv-has-sticky" aria-hidden="true" />
+        <div className="nv-sticky-cta" role="region" aria-label="Action principale">
+          <div className="nv-sticky-price">
+            {isReferencedEvent ? "Événement référencé" : isFreeEvent ? "Entrée" : "Billets"}
+            <strong>
+              {isReferencedEvent
+                ? "Billetterie externe"
+                : isSoldOut
+                  ? "Complet"
+                  : isFreeEvent
+                    ? "Gratuit"
+                    : `Dès ${Math.min(
+                        ...(ticketTypes.length
+                          ? ticketTypes.map((t) => Number(t.price)).filter((p) => p > 0)
+                          : [Number(event.ticketPrice || event.ticket_price || 0)])
+                      ).toLocaleString("fr-FR")} FCFA`}
+            </strong>
+          </div>
+          <button
+            type="button"
+            className={`nv-btn ${isSoldOut && !isReferencedEvent ? "nv-btn-outline" : "nv-btn-gold"}`}
+            disabled={isSoldOut && !isReferencedEvent}
+            onClick={() => document.getElementById("billets")?.scrollIntoView({ behavior: "smooth", block: "start" })}
+          >
+            {isReferencedEvent
+              ? "Infos billetterie"
+              : isSoldOut
+                ? "Complet"
+                : isFreeEvent
+                  ? "S’inscrire gratuitement"
+                  : "Choisir mes billets"}
+          </button>
+        </div>
+      </div>
     </>
   );
 };

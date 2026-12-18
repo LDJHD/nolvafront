@@ -13,12 +13,42 @@ import { emptyTicketRow, type TicketDraft } from "@/lib/eventPublishGuide";
 import EventLocationMap from "@/components/events/EventLocationMap";
 import { useEventTypes } from "@/lib/useCatalog";
 
+/** Statut du paiement d’un billet (refonte accueil, point 3 : « Après l’achat »). */
+function ticketPaymentLabel(t: any): string {
+  const paidAt = t.paidAt || t.paid_at;
+  const amount = Number(t.amount || 0);
+  if (t.status === "cancelled") return "Annulé";
+  if (amount === 0) return "Gratuit";
+  if (paidAt) return `Payé le ${new Date(paidAt).toLocaleDateString("fr-FR", { timeZone: "Africa/Porto-Novo" })}`;
+  if (["valid", "upcoming", "used"].includes(t.status)) return "Payé";
+  return "En attente de paiement";
+}
+
 const UserDashboard = () => {
   const [reservations, setReservations] = useState<any[]>([]);
   const [quoteRequests, setQuoteRequests] = useState<any[]>([]);
   const [tickets, setTickets] = useState<any[]>([]);
   const [myEvents, setMyEvents] = useState<any[]>([]);
   const [activeTab, setActiveTab] = useState("reservations");
+  const [resend, setResend] = useState<{ id: number; ok: boolean; msg: string } | null>(null);
+  const [resending, setResending] = useState<number | null>(null);
+  // Accès direct à un onglet (ex. « Mes billets » depuis le menu : ?tab=tickets)
+  useEffect(() => {
+    const tab = new URLSearchParams(window.location.search).get("tab");
+    if (tab && ["reservations", "quotes", "tickets", "events"].includes(tab)) setActiveTab(tab);
+  }, []);
+  const resendTicket = async (t: any) => {
+    setResending(t.id);
+    setResend(null);
+    try {
+      const r = await eventsApi.resendTickets(t.id);
+      setResend({ id: t.id, ok: true, msg: r.data?.message || "Billets renvoyés." });
+    } catch (e: any) {
+      setResend({ id: t.id, ok: false, msg: e?.response?.data?.message || "Renvoi impossible pour le moment." });
+    } finally {
+      setResending(null);
+    }
+  };
   const [loading, setLoading] = useState(true);
   const [editingEvent, setEditingEvent] = useState<any | null>(null);
   const [editForm, setEditForm] = useState({
@@ -88,8 +118,11 @@ const UserDashboard = () => {
     fetchData();
   }, [isAuthenticated]);
 
+  // Arrêt de la caméra au démontage. Passe par une référence : le premier rendu peut sortir
+  // plus haut (utilisateur pas encore authentifié) avant la déclaration de stopQrCamera.
+  const stopQrCameraRef = useRef<() => void>(() => {});
   useEffect(() => {
-    return () => stopQrCamera();
+    return () => stopQrCameraRef.current();
   }, []);
 
   if (!isAuthenticated) {
@@ -394,6 +427,7 @@ const UserDashboard = () => {
     scanStreamRef.current = null;
     setScanning(false);
   };
+  stopQrCameraRef.current = stopQrCamera;
 
   const validateQrCode = async (qrCode: string) => {
     if (!scanEvent || !qrCode.trim()) return;
@@ -726,6 +760,7 @@ const UserDashboard = () => {
                             <th>Lieu</th>
                             <th>Quantité</th>
                             <th>Code QR</th>
+                            <th>Paiement</th>
                             <th>Actions</th>
                           </tr>
                         </thead>
@@ -743,10 +778,23 @@ const UserDashboard = () => {
                                   </span>
                                 ) : "-"}
                               </td>
+                              <td>{ticketPaymentLabel(t)}</td>
                               <td>
-                                <button type="button" className="btn btn-outline-primary btn-sm" onClick={() => downloadTicket(t)}>
-                                  Telecharger
-                                </button>
+                                <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                                  <button type="button" className="btn btn-outline-primary btn-sm" onClick={() => downloadTicket(t)}>
+                                    Telecharger
+                                  </button>
+                                  {["valid", "upcoming", "used"].includes(t.status) && (
+                                    <button type="button" className="btn btn-outline-secondary btn-sm" disabled={resending === t.id} onClick={() => resendTicket(t)}>
+                                      {resending === t.id ? "Envoi…" : "Renvoyer par e-mail"}
+                                    </button>
+                                  )}
+                                </div>
+                                {resend?.id === t.id && (
+                                  <p role="status" style={{ margin: "6px 0 0", fontSize: 12, color: resend?.ok ? "#1f7a3f" : "#b42318" }}>
+                                    {resend?.msg}
+                                  </p>
+                                )}
                               </td>
                             </tr>
                           ))}

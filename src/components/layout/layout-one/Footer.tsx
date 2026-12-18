@@ -129,7 +129,7 @@ function Footer() {
                             <Link href="/evenements">Événements</Link>
                           </li>
                           <li className="gi-footer-link">
-                            <Link href="/lieux">Lieux</Link>
+                            <Link href="/salles">Salles</Link>
                           </li>
                           <li className="gi-footer-link">
                             <Link href="/politique-nolva">Comment ça marche</Link>
@@ -139,6 +139,9 @@ function Footer() {
                           </li>
                           <li className="gi-footer-link">
                             <Link href="/confidentialite">Politique de confidentialité</Link>
+                          </li>
+                          <li className="gi-footer-link">
+                            <Link href="/faq">Aide</Link>
                           </li>
                           <li className="gi-footer-link">
                             <Link href="/contact-us">Contact</Link>
@@ -184,6 +187,15 @@ function Footer() {
                           </li>
                           <li className="gi-footer-link">
                             <Link href="/user-dashboard">Mes Réservations</Link>
+                          </li>
+                          <li className="gi-footer-link">
+                            <Link href="/mes-demandes">Mes demandes</Link>
+                          </li>
+                          <li className="gi-footer-link">
+                            <Link href="/espace-salles">Gérer mes salles</Link>
+                          </li>
+                          <li className="gi-footer-link">
+                            <Link href="/espace-location">Mon agence de location</Link>
                           </li>
                           <li className="gi-footer-link">
                             <Link href="/vendor-dashboard">Espace Prestataire</Link>
@@ -270,6 +282,7 @@ function Footer() {
                       <Link href="/confidentialite">Confidentialité</Link>
                       <Link href="/politique-nolva">Comment ça marche</Link>
                       <Link href="/contact-us">Contact</Link>
+                      <Link href="/faq">Voir plus dans l’aide</Link>
                     </div>
                     <div className="footer-bottom-payment d-flex justify-content-center">
                       <div className="payment-link">

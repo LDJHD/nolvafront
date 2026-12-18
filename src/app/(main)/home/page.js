@@ -1,21 +1,14 @@
 "use client";
 
-import HeroSlider from "@/components/hero/HeroSlider";
-import HomeProviderCategories from "@/components/home/HomeProviderCategories";
-import NolvaServices from "@/components/home/NolvaServices";
-import PopularProviders from "@/components/providers/PopularProviders";
-import HomeEvents from "@/components/events/HomeEvents";
+import NvHomePage from "@/components/nv/HomePage";
 
+/**
+ * Page d'accueil — refonte NOLVA (document « Refonte de la page d'accueil »).
+ * Ordre : bandeau, Événements à venir, Salles et lieux, Comment ça marche,
+ * Prestataires événementiels, bandeau professionnels.
+ */
 const page = () => {
-    return (
-        <>
-            <HeroSlider />
-            <HomeProviderCategories />
-            <PopularProviders />
-            <HomeEvents />
-            <NolvaServices />
-        </>
-    )
-}
+  return <NvHomePage />;
+};
 
-export default page
+export default page;

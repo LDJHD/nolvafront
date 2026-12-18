@@ -26,6 +26,14 @@ const ProviderQuoteRequestForm = () => {
     message: "",
   });
 
+  // Présélection de l'offre choisie sur le profil (?offre=…)
+  useEffect(() => {
+    const offre = new URLSearchParams(window.location.search).get("offre");
+    if (offre) {
+      setForm((f) => (f.message ? f : { ...f, message: `Je suis intéressé(e) par votre offre « ${offre.slice(0, 120)} ». ` }));
+    }
+  }, []);
+
   useEffect(() => {
     if (!providerId) return;
     providersApi

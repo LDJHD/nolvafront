@@ -264,4 +264,5 @@ export const eventsApi = {
   scanTicket: (id: number | string, data: { qr_code: string }) =>
     api.post(`/user/events/${id}/tickets/scan`, data),
   myTickets: (params?: any) => api.get('/user/tickets', { params }),
+  resendTickets: (ticketId: number) => api.post(`/tickets/${ticketId}/resend`),
 }

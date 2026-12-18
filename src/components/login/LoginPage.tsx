@@ -11,6 +11,14 @@ import { setCredentials } from "@/store/reducers/authSlice";
 import { authApi } from "@/lib/api";
 import { getBackendUrl } from "@/lib/apiConfig";
 
+/** Retour après connexion : uniquement un chemin interne (pas de redirection externe). */
+function safeRedirect(): string | null {
+  if (typeof window === "undefined") return null;
+  const r = new URLSearchParams(window.location.search).get("redirect");
+  if (!r || !r.startsWith("/") || r.startsWith("//") || r.includes("\\")) return null;
+  return r;
+}
+
 const LoginPage = () => {
   const [uid, setUid] = useState("");
   const [password, setPassword] = useState("");
@@ -23,7 +31,9 @@ const LoginPage = () => {
   const userRole = useSelector((state: RootState) => state.auth.user?.role);
 
   if (isAuthenticated) {
-    if (userRole === "admin") router.push("/admin");
+    const back = safeRedirect();
+    if (back) router.push(back);
+    else if (userRole === "admin") router.push("/admin");
     else if (userRole === "provider") router.push("/vendor-dashboard");
     else router.push("/home");
     return null;
@@ -47,7 +57,10 @@ const LoginPage = () => {
       const { token, user } = res.data;
       dispatch(setCredentials({ user, token: token.value || token }));
       showSuccessToast("Connexion réussie ! Bienvenue sur NOLVA.");
-      if (user.role === "admin") {
+      const back = safeRedirect();
+      if (back) {
+        router.push(back);
+      } else if (user.role === "admin") {
         router.push("/admin");
       } else if (user.role === "provider") {
         router.push("/vendor-dashboard");

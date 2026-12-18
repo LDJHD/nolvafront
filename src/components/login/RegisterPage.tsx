@@ -8,6 +8,7 @@ import { showErrorToast, showSuccessToast } from "../toast-popup/Toastify";
 import { setCredentials } from "@/store/reducers/authSlice";
 import { authApi } from "@/lib/api";
 import { parseRegisterError } from "@/lib/registerErrors";
+import { trackSignupCompleted } from "@/lib/homeMetrics";
 import Link from "next/link";
 
 const phoneCountries = [
@@ -139,6 +140,7 @@ const RegisterPage = () => {
       const baseMessage = res.data?.message || "Compte créé. Consultez votre email.";
       showSuccessToast(`${baseMessage} Complétez votre profil.`);
       localStorage.removeItem("nolva_register_draft");
+      trackSignupCompleted();
       router.push("/user-profile");
     } catch (err: any) {
       showErrorToast(parseRegisterError(err));

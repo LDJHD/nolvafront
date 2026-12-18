@@ -74,9 +74,9 @@ const BottomNavMobile = () => {
           </Link>
         </li>
         <li className="nolva-bottom-nav-item">
-          <Link href="/lieux" className="nolva-bottom-nav-link">
+          <Link href="/salles" className="nolva-bottom-nav-link">
             <i className="fi fi-rr-marker" aria-hidden="true"></i>
-            <span>Lieux</span>
+            <span>Salles</span>
           </Link>
         </li>
       </ul>

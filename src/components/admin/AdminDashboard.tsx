@@ -13,6 +13,7 @@ import AdminPayoutsPanel from "./AdminPayoutsPanel";
 import AdminUsersDirectory from "./AdminUsersDirectory";
 import { showErrorToast, showSuccessToast } from "../toast-popup/Toastify";
 import { Col, Form, Row } from "react-bootstrap";
+import AdminHomeMetrics from "./AdminHomeMetrics";
 import { PAYOUT_METHOD_OPTIONS, payoutDestinationHint } from "@/lib/payoutMethods";
 
 type Tab =
@@ -357,6 +358,8 @@ const AdminDashboard = () => {
                 </Col>
               </Row>
             )}
+
+            {tab === "overview" && <AdminHomeMetrics />}
 
             {tab === "transactions" && (
               <div className="gi-vendor-dashboard-card">

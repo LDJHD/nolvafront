@@ -69,9 +69,21 @@ const MobileManuSidebar = ({ isMobileMenuOpen, closeMobileManu, toggleMainMenu, 
                   </Link>
                 </li>
                 <li>
-                  <Link href="/lieux" onClick={closeMobileManu}>
+                  <Link href="/salles" onClick={closeMobileManu}>
                     <i className="fi fi-rr-marker nolva-menu-icon" aria-hidden="true"></i>
-                    Lieux
+                    Salles
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/politique-nolva" onClick={closeMobileManu}>
+                    <i className="fi fi-rr-interrogation nolva-menu-icon" aria-hidden="true"></i>
+                    Comment ça marche
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/faq" onClick={closeMobileManu}>
+                    <i className="fi fi-rr-life-ring nolva-menu-icon" aria-hidden="true"></i>
+                    Aide
                   </Link>
                 </li>
                 <li>
@@ -97,6 +109,15 @@ const MobileManuSidebar = ({ isMobileMenuOpen, closeMobileManu, toggleMainMenu, 
                           </li>
                           <li>
                             <Link href="/user-dashboard" onClick={closeMobileManu}>Mes billets</Link>
+                          </li>
+                          <li>
+                            <Link href="/mes-demandes" onClick={closeMobileManu}>Mes demandes</Link>
+                          </li>
+                          <li>
+                            <Link href="/espace-salles" onClick={closeMobileManu}>Gérer mes salles</Link>
+                          </li>
+                          <li>
+                            <Link href="/espace-location" onClick={closeMobileManu}>Mon agence de location</Link>
                           </li>
                           <li>
                             <Link href="/notifications" onClick={closeMobileManu}>Notifications</Link>

@@ -66,6 +66,11 @@ const ProviderProfilePage = () => {
   const availability = Array.isArray(provider.availabilities) ? provider.availabilities[0] : null;
   const weeklySchedule = availability?.weeklySchedule || availability?.weekly_schedule || [];
 
+  const quotePath = (offre?: string) => `/demande-devis/prestataire/${provider.id}${offre ? `?offre=${encodeURIComponent(offre)}` : ""}`;
+  const quoteHref = (offre?: string) => (isAuthenticated ? quotePath(offre) : `/login?redirect=${encodeURIComponent(quotePath(offre))}`);
+  const offerMins = (provider.offers || []).map((o: any) => Number(o.priceMin ?? o.price_min ?? 0)).filter((n: number) => n > 0);
+  const startingPrice = offerMins.length ? Math.min(...offerMins) : null;
+
   return (
     <>
       <Breadcrumb title={businessName} />
@@ -119,8 +124,8 @@ const ProviderProfilePage = () => {
                   <i className="fi fi-rr-paper-plane"></i> Demander un devis
                 </Link>
               ) : (
-                <Link href="/login" className="gi-btn-1">
-                  Connexion pour contacter
+                <Link href={`/login?redirect=${encodeURIComponent(`/demande-devis/prestataire/${provider.id}`)}`} className="gi-btn-1">
+                  <i className="fi fi-rr-paper-plane"></i> Demander un devis
                 </Link>
               )}
             </div>
@@ -172,6 +177,11 @@ const ProviderProfilePage = () => {
                                     <li key={j}>{item}</li>
                                   ))}
                                 </ul>
+                              )}
+                              {offer.name && (
+                                <Link href={quoteHref(offer.name)} className="nolva-offer-quote-link" style={{ fontSize: "13px", fontWeight: 700, color: "#27143F", textDecoration: "underline" }}>
+                                  Demander un devis pour cette offre
+                                </Link>
                               )}
                             </div>
                           </div>
@@ -301,6 +311,19 @@ const ProviderProfilePage = () => {
           </div>
         </section>
       )}
+      {/* Action principale fixée en bas de l'écran sur smartphone (refonte NOLVA) */}
+      <div className="nv-scope">
+        <div className="nv-has-sticky" aria-hidden="true" />
+        <div className="nv-sticky-cta" role="region" aria-label="Action principale">
+          <div className="nv-sticky-price">
+            {provider.businessName}
+            <strong>{startingPrice ? `Dès ${startingPrice.toLocaleString("fr-FR")} FCFA` : "Sur devis"}</strong>
+          </div>
+          <Link href={quoteHref()} className="nv-btn nv-btn-gold">
+            Demander un devis
+          </Link>
+        </div>
+      </div>
     </>
   );
 };

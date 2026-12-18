@@ -1,0 +1,183 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import { useDispatch, useSelector } from "react-redux";
+import { RootState } from "@/store";
+import { initFromStorage, logout } from "@/store/reducers/authSlice";
+import { accountDisplayName } from "@/lib/accountDisplay";
+import NotificationBell from "@/components/notifications/NotificationBell";
+import MobileManuSidebar from "@/components/model/MobileManuSidebar";
+import BottomNavMobile from "@/components/model/BottomNavMobile";
+
+const NAV = [
+  { href: "/evenements", label: "Événements", match: ["/evenements", "/billets"] },
+  { href: "/salles", label: "Salles", match: ["/salles", "/lieux", "/etablissements"] },
+  { href: "/prestataires", label: "Prestataires", match: ["/prestataires"] },
+];
+
+/**
+ * En-tête de la refonte : Logo | Événements, Salles, Prestataires | accès compte.
+ * Pas de recherche dans l'en-tête : elle se trouve dans le bandeau d'accueil.
+ */
+export default function NvHeader() {
+  const dispatch = useDispatch();
+  const router = useRouter();
+  const pathname = usePathname() || "/";
+  const isAuthenticated = useSelector((s: RootState) => s.auth.isAuthenticated);
+  const user: any = useSelector((s: RootState) => s.auth.user);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [activeMainMenu, setActiveMainMenu] = useState<string | null>(null);
+  const accountRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    dispatch(initFromStorage());
+  }, [dispatch]);
+
+  useEffect(() => {
+    setAccountOpen(false);
+    setMenuOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!accountOpen) return;
+    const onDoc = (e: MouseEvent) => {
+      if (accountRef.current && !accountRef.current.contains(e.target as Node)) setAccountOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setAccountOpen(false);
+    document.addEventListener("mousedown", onDoc);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDoc);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [accountOpen]);
+
+  const displayName = accountDisplayName(user);
+  const initial = (displayName || "N").trim().charAt(0).toUpperCase();
+  const role = user?.role;
+
+  const handleLogout = () => {
+    setAccountOpen(false);
+    dispatch(logout());
+    router.push("/");
+  };
+
+  const isActive = (match: string[]) => match.some((m) => pathname === m || pathname.startsWith(m + "/"));
+
+  return (
+    <>
+      <div className="nv-header nv-scope">
+        <div className="nv-container nv-header-inner">
+          <Link href="/" className="nv-header-logo" aria-label="NOLVA — Accueil">
+            <img src="/assets/img/logo/nolva-logo.png" alt="NOLVA" />
+          </Link>
+
+          <nav className="nv-header-nav" aria-label="Navigation principale">
+            {NAV.map((item) => (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={isActive(item.match) ? "is-active" : undefined}
+                aria-current={isActive(item.match) ? "page" : undefined}
+              >
+                {item.label}
+              </Link>
+            ))}
+          </nav>
+
+          <div className="nv-header-actions">
+            {isAuthenticated ? (
+              <>
+                <NotificationBell />
+                <div className="nv-account" ref={accountRef}>
+                  <button
+                    type="button"
+                    className="nv-account-btn"
+                    aria-haspopup="menu"
+                    aria-expanded={accountOpen}
+                    onClick={() => setAccountOpen((v) => !v)}
+                  >
+                    <span className="nv-account-avatar" aria-hidden="true">
+                      {initial}
+                    </span>
+                    <span className="nv-account-name">Mon compte</span>
+                    <span className="nv-sr-only">Ouvrir le menu du compte</span>
+                  </button>
+                  {accountOpen && (
+                    <div className="nv-account-menu" role="menu">
+                      <div className="nv-account-head">
+                        <strong>{displayName}</strong>
+                        {user?.email || user?.phone || ""}
+                      </div>
+                      {role === "admin" && (
+                        <Link href="/admin" role="menuitem">
+                          <i className="fi fi-rr-settings" aria-hidden="true" /> Administration
+                        </Link>
+                      )}
+                      {role === "provider" && (
+                        <Link href="/vendor-dashboard" role="menuitem">
+                          <i className="fi fi-rr-apps" aria-hidden="true" /> Tableau de bord prestataire
+                        </Link>
+                      )}
+                      <Link href="/mes-demandes" role="menuitem">
+                        <i className="fi fi-rr-inbox" aria-hidden="true" /> Mes demandes
+                      </Link>
+                      <Link href="/user-dashboard?tab=tickets" role="menuitem">
+                        <i className="fi fi-rr-ticket" aria-hidden="true" /> Mes billets
+                      </Link>
+                      <Link href="/user-dashboard" role="menuitem">
+                        <i className="fi fi-rr-calendar" aria-hidden="true" /> Mes réservations
+                      </Link>
+                      <Link href="/user-profile" role="menuitem">
+                        <i className="fi fi-rr-user" aria-hidden="true" /> Mon profil
+                      </Link>
+                      <hr />
+                      <Link href="/espace-salles" role="menuitem">
+                        <i className="fi fi-rr-building" aria-hidden="true" /> Gérer mes salles
+                      </Link>
+                      <Link href="/espace-location" role="menuitem">
+                        <i className="fi fi-rr-box-alt" aria-hidden="true" /> Mon agence de location
+                      </Link>
+                      <hr />
+                      <button type="button" role="menuitem" onClick={handleLogout}>
+                        <i className="fi fi-rr-sign-out-alt" aria-hidden="true" /> Déconnexion
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </>
+            ) : (
+              <>
+                <Link href="/login" className="nv-header-login nv-hide-mobile">
+                  Se connecter
+                </Link>
+                <Link href="/register" className="nv-btn nv-btn-outline">
+                  Créer mon compte
+                </Link>
+              </>
+            )}
+            <button
+              type="button"
+              className="nv-burger"
+              aria-label="Ouvrir le menu"
+              aria-expanded={menuOpen}
+              onClick={() => setMenuOpen((v) => !v)}
+            >
+              <i className="fi fi-rr-menu-burger" aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      </div>
+      <MobileManuSidebar
+        isMobileMenuOpen={menuOpen}
+        closeMobileManu={() => setMenuOpen(false)}
+        toggleMainMenu={(k: any) => setActiveMainMenu((p) => (p === k ? null : k))}
+        activeMainMenu={activeMainMenu}
+      />
+      <BottomNavMobile />
+    </>
+  );
+}
