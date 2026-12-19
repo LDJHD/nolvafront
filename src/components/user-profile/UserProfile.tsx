@@ -8,7 +8,6 @@ import { authApi, providersApi } from "@/lib/api";
 import { initFromStorage, updateUser, logout } from "@/store/reducers/authSlice";
 import { showErrorToast, showSuccessToast } from "../toast-popup/Toastify";
 import Link from "next/link";
-import ProviderProfileForm from "./ProviderProfileForm";
 import ProviderProfileWizard from "./ProviderProfileWizard";
 import ProfileCompletion from "./ProfileCompletion";
 
@@ -118,7 +117,7 @@ const UserProfile = () => {
       }
       showSuccessToast("Profil mis a jour avec succes.");
     } catch (err: any) {
-      showErrorToast(err?.response?.data?.message || "Erreur lors de la mise a jour du profil.");
+      showErrorToast(err?.response?.data?.message || "Erreur lors de la mise à jour du profil.");
     } finally {
       setSaving(false);
     }
@@ -136,7 +135,7 @@ const UserProfile = () => {
     return (
       <div className="container py-5 text-center">
         <p>
-          Connectez-vous pour acceder a votre profil. <Link href="/login">Se connecter</Link>
+          Connectez-vous pour accéder à votre profil. <Link href="/login">Se connecter</Link>
         </p>
       </div>
     );
@@ -145,11 +144,11 @@ const UserProfile = () => {
   return (
     <section className="gi-register padding-tb-40">
       <div className="container">
-        <div className="section-title-2">
+        <div className="section-title-2 dk-dup">
           <h2 className="gi-title">
             Mon profil<span></span>
           </h2>
-          <p>Mettez a jour vos informations personnelles{user.role === "provider" ? " et votre fiche prestataire" : ""}.</p>
+          <p>Mettez à jour vos informations personnelles.</p>
         </div>
 
         <div className="gi-register-wrapper">
@@ -172,7 +171,7 @@ const UserProfile = () => {
 
                 <div className="row g-3">
                   <div className="col-md-6">
-                    <label>Prenom *</label>
+                    <label>Prénom *</label>
                     <Form.Control
                       name="first_name"
                       value={form.first_name}
@@ -199,7 +198,7 @@ const UserProfile = () => {
                     />
                   </div>
                   <div className="col-md-6">
-                    <label>Telephone</label>
+                    <label>Téléphone</label>
                     <Form.Control
                       name="phone"
                       value={form.phone || ""}
@@ -229,7 +228,11 @@ const UserProfile = () => {
               {user.role === "provider" && (
                 <>
                   <ProfileCompletion provider={providerProfile} />
-                  <ProviderProfileForm />
+                  <p className="mt-3">
+                    <Link href="/vendor-dashboard?tab=profile" className="dk-btn">
+                      Modifier ma fiche prestataire
+                    </Link>
+                  </p>
                 </>
               )}
 

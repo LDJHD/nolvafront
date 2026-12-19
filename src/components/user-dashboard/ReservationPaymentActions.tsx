@@ -31,11 +31,11 @@ const ReservationPaymentActions = ({ reservation, onUpdated }: Props) => {
   };
 
   const handleValidate = async () => {
-    if (!confirm("Confirmer que la prestation est terminee ? Le paiement sera libere.")) return;
+    if (!confirm("Confirmer que la prestation est terminée ? Le paiement sera libéré.")) return;
     setLoading(true);
     try {
       await paymentsApi.validateService({ reservation_id: reservation.id });
-      showSuccessToast("Service valide - paiement en cours de liberation");
+      showSuccessToast("Prestation confirmée, paiement en cours de libération");
       onUpdated?.();
     } catch (e: any) {
       showErrorToast(e.response?.data?.message || "Erreur");
@@ -48,7 +48,7 @@ const ReservationPaymentActions = ({ reservation, onUpdated }: Props) => {
     setLoading(true);
     try {
       await reservationsApi.awardProviderPoints(reservation.id, points);
-      showSuccessToast(`${points} point(s) attribue(s) au prestataire`);
+      showSuccessToast(`${points} point(s) attribué(s) au prestataire`);
       onUpdated?.();
     } catch (e: any) {
       showErrorToast(e.response?.data?.message || "Erreur");
@@ -59,7 +59,7 @@ const ReservationPaymentActions = ({ reservation, onUpdated }: Props) => {
 
   const handleDispute = async () => {
     if (reason.length < 10) {
-      showErrorToast("Decrivez le probleme (10 caracteres minimum)");
+      showErrorToast("Décrivez le problème (10 caracteres minimum)");
       return;
     }
     setLoading(true);
@@ -94,19 +94,19 @@ const ReservationPaymentActions = ({ reservation, onUpdated }: Props) => {
           disabled={loading}
           onClick={() => setShowPaymentContract(true)}
         >
-          Payer (FedaPay)
+          Payer
         </button>
       )}
       {["deposit_paid", "fully_paid", "paid"].includes(ps) && (
         <NolvaContractDownloadButton
           actorLabel="client"
           className="btn btn-sm btn-outline-secondary"
-          label="LIRE LE CONTRAT NOLVA"
+          label="Lire le contrat"
         />
       )}
       {ps === "fully_paid" && st === "confirmed" && (
         <button type="button" className="btn btn-sm btn-success" disabled={loading} onClick={handleValidate}>
-          Service termine
+          Confirmer la prestation
         </button>
       )}
       {ps === "fully_paid" && st === "completed" && !pointsAwardedAt && (
@@ -128,7 +128,7 @@ const ReservationPaymentActions = ({ reservation, onUpdated }: Props) => {
         </div>
       )}
       {pointsAwardedAt && (
-        <span className="small text-muted">{pointsAwarded ?? 0} point(s) attribue(s)</span>
+        <span className="small text-muted">{pointsAwarded ?? 0} point(s) attribué(s)</span>
       )}
       {ps === "fully_paid" && st !== "disputed" && st !== "completed" && (
         <button
@@ -145,7 +145,7 @@ const ReservationPaymentActions = ({ reservation, onUpdated }: Props) => {
           <textarea
             className="form-control form-control-sm"
             rows={2}
-            placeholder="Decrivez le probleme..."
+            placeholder="Décrivez le problème..."
             value={reason}
             onChange={(e) => setReason(e.target.value)}
           />

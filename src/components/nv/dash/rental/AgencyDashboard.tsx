@@ -1,9 +1,10 @@
 "use client";
 
 import { usePathname, useSearchParams } from "next/navigation";
-import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
+import { type ComponentProps, type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { apiError, fcfa, frDate, mediaSrc, myAgencyApi } from "@/lib/marketplace";
 import { useRequireAuth } from "../../useRequireAuth";
+import { DashShell } from "../../../dashkit/kit";
 import { Toast } from "../fields";
 import { AgencyInsights } from "../Insights";
 import AgencyForm from "./AgencyForm";
@@ -39,6 +40,12 @@ const ICONS: Record<string, string> = {
   parametres: "fi-rr-settings",
 };
 
+const MENU: [string, string[]][] = [
+  ["Activité", ["apercu", "demandes", "planning", "clients"]],
+  ["Catalogue", ["vitrine", "catalogue", "packs", "stocks"]],
+  ["Suivi", ["statistiques", "parametres"]],
+];
+
 const STEPS: [string, string][] = [
   ["A", "Identité professionnelle"],
   ["B", "Apparence de la vitrine"],
@@ -58,13 +65,11 @@ export default function AgencyDashboard() {
   return <Dashboard />;
 }
 
-function Shell({ children }: { children: ReactNode }) {
+function Shell({ children, ...rest }: { children: ReactNode } & Partial<ComponentProps<typeof DashShell>>) {
   return (
-    <div className="nv-scope nv-bg-lavender" style={{ minHeight: "70vh" }}>
-      <div className="nv-container nv-section" style={{ paddingTop: 28 }}>
-        {children}
-      </div>
-    </div>
+    <DashShell spaceKey="rental" nav={[]} active="" title="Mon agence de location" {...rest}>
+      {children}
+    </DashShell>
   );
 }
 
@@ -111,12 +116,6 @@ function Dashboard() {
     if (agency) loadOverview();
   }, [agency?.id, loadOverview]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => {
-    const el = document.querySelector<HTMLElement>(".nv-dash-menu button.is-active");
-    const menu = el?.parentElement;
-    if (el && menu && menu.scrollWidth > menu.clientWidth) menu.scrollTo({ left: el.getBoundingClientRect().left - menu.getBoundingClientRect().left + menu.scrollLeft - 16, behavior: "smooth" });
-  }, [tab, wizard]);
-
   if (loadErr) {
     return (
       <Shell>
@@ -134,7 +133,7 @@ function Dashboard() {
 
   if (wizard) {
     return (
-      <Shell>
+      <Shell title="Installation de votre agence" nav={[{ items: [{ key: "install", label: "Assistant", icon: "fi-rr-magic-wand" }] }]} active="install" onSelect={() => undefined}>
         <Toast msg={toast} onClose={() => setToast(null)} />
         <Wizard
           agency={agency}
@@ -157,16 +156,17 @@ function Dashboard() {
   const unread = overview?.unread || 0;
 
   return (
-    <Shell>
-      <Toast msg={toast} onClose={() => setToast(null)} />
-      <div className="nv-dash-title">
-        <div>
-          <p className="nv-muted" style={{ margin: 0, fontSize: 13 }}>
-            Mon agence de location
-          </p>
-          <h1>{agency.name}</h1>
-        </div>
-        <div className="nv-flex" style={{ gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+    <Shell
+      name={agency.name}
+      nav={MENU.map(([title, keys]) => ({ title, items: keys.map((k) => ({ key: k, label: TABS.find((t) => t[0] === k)![1], icon: ICONS[k], badge: k === "demandes" ? unread : undefined })) }))}
+      active={tab}
+      onSelect={(k) => {
+        setIntent(null);
+        go(k);
+      }}
+      title={tab === "apercu" ? agency.name : TABS.find((t) => t[0] === tab)![1]}
+      actions={
+        <>
           <span className={`nv-badge ${agency.status === "published" ? "nv-badge-success" : "nv-badge-warn"}`}>{agency.status === "published" ? "Vitrine publiée" : "Brouillon"}</span>
           {agency.has_pending_changes && <span className="nv-badge nv-badge-gold">Modifications non publiées</span>}
           {agency.status === "published" && (
@@ -174,19 +174,11 @@ function Dashboard() {
               Ouvrir ma vitrine
             </a>
           )}
-        </div>
-      </div>
-      <div className="nv-dash">
-        <nav className="nv-dash-menu" aria-label="Menu de l’agence">
-          {TABS.map(([k, label]) => (
-            <button key={k} type="button" className={tab === k ? "is-active" : ""} aria-current={tab === k ? "page" : undefined} onClick={() => { setIntent(null); go(k); }}>
-              <i className={`fi ${ICONS[k]}`} aria-hidden="true" />
-              {label}
-              {k === "demandes" && unread > 0 && <span className="nv-count">{unread}</span>}
-            </button>
-          ))}
-        </nav>
-        <section style={{ minWidth: 0 }}>
+        </>
+      }
+    >
+      <Toast msg={toast} onClose={() => setToast(null)} />
+      <div aria-live="polite" style={{ minWidth: 0 }}>
           {tab === "apercu" && (
             <Overview
               overview={overview}
@@ -213,7 +205,6 @@ function Dashboard() {
           {tab === "clients" && <ClientsTab notify={notify} onOpenRequest={(id) => go("demandes", { id })} />}
           {tab === "statistiques" && <RentalStatsTab notify={notify} />}
           {tab === "parametres" && <RentalSettingsTab agency={agency} setAgency={setAgency} notify={notify} reload={reloadAll} />}
-        </section>
       </div>
     </Shell>
   );

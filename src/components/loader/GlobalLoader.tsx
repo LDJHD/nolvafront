@@ -2,6 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
+import { isAppRoute } from "@/lib/appRoutes";
 
 export function GlobalLoader() {
   const [isLoading, setIsLoading] = useState(true);
@@ -20,7 +21,7 @@ export function GlobalLoader() {
     return () => clearTimeout(timer);
   }, [pathname]);
 
-  if (!isLoading) return null;
+  if (!isLoading || isAppRoute(pathname)) return null;
 
   return (
     <div id="gi-overlay">

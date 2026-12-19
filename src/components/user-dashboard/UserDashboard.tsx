@@ -9,7 +9,9 @@ import { downloadRegistrationsPdf } from "@/lib/downloadRegistrationsPdf";
 import Link from "next/link";
 import { ClientOverview, OrganizerStats } from "./UserOverview";
 import { money } from "../dashkit/charts";
-import { DashShell, type NavGroup, Pager, useTab } from "../dashkit/kit";
+import { DashShell, useTab } from "../dashkit/kit";
+import { clientNav } from "../dashkit/shell";
+import { DataTable, RowMenu, fetchAll } from "../dashkit/table";
 import { Col, Form, Modal, Row } from "react-bootstrap";
 import { emptyTicketRow, type TicketDraft } from "@/lib/eventPublishGuide";
 import EventLocationMap from "@/components/events/EventLocationMap";
@@ -32,8 +34,8 @@ const UserDashboard = () => {
   const [tickets, setTickets] = useState<any[]>([]);
   const [myEvents, setMyEvents] = useState<any[]>([]);
   const [activeTab, setActiveTab] = useTab(["overview", "reservations", "quotes", "tickets", "events", "organizer"], "overview");
-  const [metas, setMetas] = useState<Record<string, any>>({});
-  const [pages, setPages] = useState({ reservations: 1, quotes: 1, tickets: 1, events: 1 });
+  const [totals, setTotals] = useState<Record<string, number>>({});
+  const [change, setChange] = useState<{ event: any; kind: "move" | "cancel"; value: string; busy?: boolean; error?: string } | null>(null);
   const [resend, setResend] = useState<{ id: number; ok: boolean; msg: string } | null>(null);
   const [resending, setResending] = useState<number | null>(null);
   const resendTicket = async (t: any) => {
@@ -85,29 +87,17 @@ const UserDashboard = () => {
     setLoading(true);
     try {
       const [resRes, qRes, tRes, eRes] = await Promise.allSettled([
-        reservationsApi.myReservations({ page: pages.reservations }),
-        quoteRequestsApi.myRequests({ page: pages.quotes }),
-        eventsApi.myTickets({ page: pages.tickets }),
-        eventsApi.myEvents({ page: pages.events }),
+        fetchAll(reservationsApi.myReservations),
+        fetchAll(quoteRequestsApi.myRequests),
+        fetchAll(eventsApi.myTickets),
+        fetchAll(eventsApi.myEvents),
       ]);
-      if (resRes.status === "fulfilled") {
-        const d = resRes.value.data;
-        setReservations(Array.isArray(d) ? d : d?.data || []);
-      }
-      if (qRes.status === "fulfilled") {
-        const d = qRes.value.data;
-        setQuoteRequests(Array.isArray(d) ? d : d?.data || []);
-      }
-      if (tRes.status === "fulfilled") {
-        const d = tRes.value.data;
-        setTickets(Array.isArray(d) ? d : d?.data || []);
-      }
-      if (eRes.status === "fulfilled") {
-        const d = eRes.value.data;
-        setMyEvents(Array.isArray(d) ? d : d?.data || []);
-      }
-      const metaOf = (r: any) => (r.status === "fulfilled" ? r.value.data?.meta : null);
-      setMetas({ reservations: metaOf(resRes), quotes: metaOf(qRes), tickets: metaOf(tRes), events: metaOf(eRes) });
+      const take = (r: PromiseSettledResult<{ rows: any[]; total: number }>, set: (rows: any[]) => void) => {
+        if (r.status !== "fulfilled") return 0;
+        set(r.value.rows);
+        return r.value.total;
+      };
+      setTotals({ reservations: take(resRes, setReservations), quotes: take(qRes, setQuoteRequests), tickets: take(tRes, setTickets), events: take(eRes, setMyEvents) });
     } catch {
       // silent
     } finally {
@@ -117,7 +107,7 @@ const UserDashboard = () => {
 
   useEffect(() => {
     fetchData();
-  }, [isAuthenticated, pages]);
+  }, [isAuthenticated]);
 
   // Arrêt de la caméra au démontage. Passe par une référence : le premier rendu peut sortir
   // plus haut (utilisateur pas encore authentifié) avant la déclaration de stopQrCamera.
@@ -187,7 +177,7 @@ const UserDashboard = () => {
     const url = eventShareUrl(event);
     if (!url) return;
     await navigator.clipboard.writeText(url);
-    alert("Lien de l'evenement copie.");
+    alert("Lien de l’événement copié.");
   };
 
   const toDateTimeLocalValue = (value: string) => {
@@ -229,7 +219,7 @@ const UserDashboard = () => {
 
   const openEditEvent = (event: any) => {
     if (isApprovedValue(event)) {
-      alert("Cet evenement est deja valide par l'admin.");
+      alert("Cet événement est déjà validé par l’administration.");
       return;
     }
     const tickets = event.ticketTypes || event.ticket_types || [];
@@ -265,7 +255,7 @@ const UserDashboard = () => {
   const submitEditEvent = async () => {
     if (!editingEvent) return;
     if (!editForm.title.trim() || !editForm.event_type || !editForm.event_date || !editForm.city.trim()) {
-      alert("Completez le type, le titre, la date et la ville.");
+      alert("Complétez le type, le titre, la date et la ville.");
       return;
     }
     const ticketTypes = editForm.is_free
@@ -303,7 +293,7 @@ const UserDashboard = () => {
       setEditingEvent(null);
       await fetchData();
     } catch (err: any) {
-      alert(err.response?.data?.message || "Impossible de modifier cet evenement.");
+      alert(err.response?.data?.message || "Impossible de modifier cet événement.");
     } finally {
       setSavingEvent(false);
     }
@@ -323,26 +313,17 @@ const UserDashboard = () => {
     }
   };
 
-  const handleRescheduleEvent = async (event: any) => {
-    const current = toDateTimeLocalValue(eventDateValue(event) || "");
-    const nextDate = window.prompt("Nouvelle date et heure (format AAAA-MM-JJTHH:mm)", current);
-    if (!nextDate) return;
+  const submitChange = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!change) return;
+    setChange({ ...change, busy: true, error: "" });
     try {
-      await eventsApi.rescheduleMine(event.id, { event_date: formatLocalDateForApi(nextDate) });
+      if (change.kind === "move") await eventsApi.rescheduleMine(change.event.id, { event_date: formatLocalDateForApi(change.value) });
+      else await eventsApi.cancelMine(change.event.id, { reason: change.value.trim() || undefined });
+      setChange(null);
       await fetchData();
     } catch (err: any) {
-      alert(err.response?.data?.message || "Impossible de reporter cet evenement.");
-    }
-  };
-
-  const handleCancelEvent = async (event: any) => {
-    if (!window.confirm("Annuler cet evenement ?")) return;
-    const reason = window.prompt("Motif d'annulation (optionnel)") || undefined;
-    try {
-      await eventsApi.cancelMine(event.id, { reason });
-      await fetchData();
-    } catch (err: any) {
-      alert(err.response?.data?.message || "Impossible d'annuler cet evenement.");
+      setChange({ ...change, busy: false, error: err.response?.data?.message || "Modification impossible pour le moment." });
     }
   };
 
@@ -353,16 +334,16 @@ const UserDashboard = () => {
     const ticketCode = ticket.ticketCode || `NOLVA-TICKET-${String(ticket.id).padStart(6, "0")}`;
     downloadPaymentProof({
       title: "Ticket NOLVA",
-      subtitle: ticket.event?.title || "Billet evenement",
+      subtitle: ticket.event?.title || "Billet événement",
       fileName: ticketCode,
       qrCode,
       fields: [
         { label: "Ticket unique", value: ticketCode },
-        { label: "Numero de transaction", value: ticket.transactionReference || ticket.transaction_reference },
-        { label: "Evenement", value: ticket.event?.title },
+        { label: "Numéro de transaction", value: ticket.transactionReference || ticket.transaction_reference },
+        { label: "Événement", value: ticket.event?.title },
         { label: "Type", value: ticket.type },
         { label: "Montant", value: ticket.amount ? `${Number(ticket.amount).toLocaleString("fr-FR")} FCFA` : null },
-        { label: "Date evenement", value: ticket.event?.event_date ? new Date(ticket.event.event_date).toLocaleDateString("fr-FR") : null },
+        { label: "Date de l’événement", value: ticket.event?.event_date ? new Date(ticket.event.event_date).toLocaleDateString("fr-FR") : null },
         { label: "Lieu", value: ticket.event?.location },
         { label: "QR code unique", value: qrCode },
         { label: "Statut", value: ticket.status },
@@ -379,7 +360,7 @@ const UserDashboard = () => {
       qrCode: transaction?.proofQrCode || transaction?.proof_qr_code,
       fields: [
         { label: "Justificatif unique", value: transaction?.proofCode || transaction?.proof_code },
-        { label: "Numero de transaction", value: transaction?.reference },
+        { label: "Numéro de transaction", value: transaction?.reference },
         { label: "Prestataire", value: reservation.provider?.businessName || reservation.provider?.business_name },
         { label: "Montant", value: (reservation.total_amount ?? reservation.totalAmount) ? `${Number(reservation.total_amount ?? reservation.totalAmount).toLocaleString("fr-FR")} FCFA` : null },
         { label: "Paiement", value: paymentLabel(reservation.payment_status || reservation.paymentStatus) },
@@ -421,7 +402,7 @@ const UserDashboard = () => {
       link.remove();
       URL.revokeObjectURL(url);
     } catch {
-      alert("Impossible de telecharger l'historique des tickets.");
+      alert("Impossible de télécharger l’historique des tickets.");
     }
   };
 
@@ -535,379 +516,252 @@ const UserDashboard = () => {
     }
   };
 
-  const count = (k: string) => Number(metas[k]?.total || 0);
-  const nav: NavGroup[] = [
-    {
-      title: "Mon espace",
-      items: [
-        { key: "overview", label: "Vue d’ensemble", icon: "fi-rr-apps" },
-        { key: "tickets", label: "Mes billets", icon: "fi-rr-ticket" },
-        { key: "reservations", label: "Mes réservations", icon: "fi-rr-calendar-check", badge: untreatedCount },
-        { key: "quotes", label: "Mes demandes de devis", icon: "fi-rr-inbox" },
-        { key: "requests", label: "Salles et location", icon: "fi-rr-building", href: "/mes-demandes" },
-      ],
-    },
-    {
-      title: "Organisateur",
-      items: [
-        { key: "events", label: "Mes événements", icon: "fi-rr-calendar" },
-        { key: "organizer", label: "Ventes et audience", icon: "fi-rr-chart-line-up" },
-        { key: "create", label: "Publier un événement", icon: "fi-rr-plus", href: "/evenements/creer" },
-      ],
-    },
-    {
-      title: "Mon compte",
-      items: [
-        ...(user?.role === "provider" ? [{ key: "pro", label: "Espace prestataire", icon: "fi-rr-briefcase", href: "/vendor-dashboard" }] : []),
-        { key: "notifications", label: "Notifications", icon: "fi-rr-bell", href: "/notifications" },
-        { key: "profile", label: "Mon profil", icon: "fi-rr-user", href: "/user-profile" },
-      ],
-    },
-  ];
+  const count = (k: string) => Number(totals[k] || 0);
   const titles: Record<string, [string, string]> = {
     overview: [`Bonjour ${user?.firstName || ""}`, "Vos sorties, vos demandes et vos dépenses."],
-    tickets: ["Mes billets", `${count("tickets")} billet(s). Présentez le code QR à l’entrée.`],
-    reservations: ["Mes réservations", `${count("reservations")} réservation(s) de prestataires.`],
-    quotes: ["Mes demandes de devis", `${count("quotes")} demande(s) envoyée(s).`],
-    events: ["Mes événements", `${count("events")} événement(s) créé(s).`],
+    tickets: ["Mes billets", "Présentez le code QR à l’entrée de l’événement."],
+    reservations: ["Réservations", "Vos prestataires réservés : paiement, confirmation, avis et litiges."],
+    quotes: ["Demandes de devis", "Vos échanges avec les prestataires."],
+    events: ["Mes événements", "Publication, contrôle des billets, inscrits et ventes."],
     organizer: ["Ventes et audience", "Vues, billets et revenus de vos événements."],
   };
-  const pager = (k: "reservations" | "quotes" | "tickets" | "events") => <Pager meta={metas[k]} onPage={(n) => setPages((p) => ({ ...p, [k]: n }))} />;
+  const rowsOf = (rows: any[]) => (loading && !rows.length ? null : rows);
+  const payOf = (r: any) => r.payment_status || r.paymentStatus;
+  const providerOf = (r: any) => r.provider?.businessName || r.provider?.business_name || r.service_provider?.business_name || "Prestataire";
+  const totalOf = (r: any) => Number(r.total_amount ?? r.totalAmount ?? 0);
+  const depositOf = (r: any) => Number(r.deposit_amount ?? r.depositAmount ?? 0);
+  const txOf = (r: any) => r.payment_transaction || r.paymentTransaction;
+  const quotePrice = (q: any) => Number(q.proposedPrice ?? q.proposed_price ?? q.budget ?? 0);
+  const typeLabel = (slug: string) => eventTypes.find((t) => t.slug === slug)?.label || slug || "Événement";
+  const frDay = (v?: string | null) => (v ? new Date(v).toLocaleDateString("fr-FR") : "");
 
   return (
     <>
     <DashShell
-      space={user?.role === "provider" ? "Espace client" : "Participant"}
-      name={`${user?.firstName || ""} ${user?.lastName || ""}`.trim()}
-      avatar={(user as any)?.avatar}
-      nav={nav}
+      spaceKey="client"
+      nav={clientNav(untreatedCount)}
       active={activeTab}
       onSelect={setActiveTab}
       title={titles[activeTab][0]}
       sub={titles[activeTab][1]}
+      actions={
+        activeTab === "quotes" ? (
+          <Link className="dk-btn is-main" href="/demande-devis">Nouvelle demande</Link>
+        ) : ["events", "organizer"].includes(activeTab) ? (
+          <Link className="dk-btn is-main" href="/evenements/creer">Publier un événement</Link>
+        ) : activeTab === "tickets" ? (
+          <Link className="dk-btn" href="/evenements">Trouver un événement</Link>
+        ) : activeTab === "reservations" ? (
+          <Link className="dk-btn" href="/prestataires">Trouver un prestataire</Link>
+        ) : undefined
+      }
     >
             {activeTab === "overview" && <ClientOverview go={setActiveTab} pendingBookings={untreatedCount} />}
             {activeTab === "organizer" && <OrganizerStats go={setActiveTab} />}
-            {/* Contenu selon tab */}
             {activeTab === "reservations" && (
-              <div className="gi-vendor-dashboard-card">
-                <div className="gi-vendor-card-header">
-                  <h5>Mes Réservations</h5>
-                </div>
-                <div className="gi-vendor-card-body">
-                  <div className="gi-vendor-card-table">
-                    {loading ? (
-                      <p style={{ padding: "20px" }}>Chargement...</p>
-                    ) : reservations.length === 0 ? (
-                      <div style={{ padding: "30px", textAlign: "center" }}>
-                        <p style={{ color: "#999", marginBottom: "15px" }}>Aucune réservation pour le moment.</p>
-                        <Link href="/prestataires" className="gi-btn-1">Trouver un prestataire</Link>
-                      </div>
-                    ) : (
-                      <table className="table gi-vender-table">
-                        <thead>
-                          <tr>
-                            <th>Prestataire</th>
-                            <th>Montant</th>
-                            <th>Acompte</th>
-                            <th>Paiement</th>
-                            <th>Statut</th>
-                            <th>Actions</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {reservations.map((r: any, i: number) => (
-                            <tr key={i}>
-                              <td>{r.provider?.businessName || r.service_provider?.business_name || "Prestataire"}</td>
-                              <td>{money(Number(r.total_amount ?? r.totalAmount ?? 0))}</td>
-                              <td>{money(Number(r.deposit_amount ?? r.depositAmount ?? 0))}</td>
-                              <td>
-                                <span className={`dk-tag is-${r.payment_status || r.paymentStatus}`}>{paymentLabel(r.payment_status || r.paymentStatus)}</span>
-                              </td>
-                              <td>
-                                {r.status === "pending" && <i className="fi fi-rr-exclamation text-danger me-1" title="Réservation non traitée"></i>}
-                                <span className={`dk-tag is-${r.status}`}>{statusLabel(r.status)}</span>
-                              </td>
-                              <td>
-                                <ReservationPaymentActions reservation={r} onUpdated={fetchData} />
-                                {((r.payment_transaction || r.paymentTransaction)?.proofCode ||
-                                  (r.payment_transaction || r.paymentTransaction)?.proof_code) && (
-                                  <button
-                                    type="button"
-                                    className="btn btn-outline-primary btn-sm mt-1"
-                                    onClick={() => downloadReservationProof(r)}
-                                  >
-                                    Télécharger
-                                  </button>
-                                )}
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    )}
-                  </div>
-                </div>
-              </div>
+              <DataTable
+                name="mes-reservations"
+                rows={rowsOf(reservations)}
+                total={count("reservations")}
+                empty={<><p>Aucune réservation pour le moment.</p><Link href="/prestataires" className="dk-btn is-main">Trouver un prestataire</Link></>}
+                filters={[
+                  { key: "status", label: "Tous les statuts", options: ["pending", "confirmed", "completed", "cancelled", "disputed"].map((k) => [k, statusLabel(k)] as [string, string]), value: (r: any) => r.status },
+                  { key: "pay", label: "Tous les paiements", options: ["unpaid", "deposit_paid", "fully_paid", "refunded"].map((k) => [k, paymentLabel(k)] as [string, string]), value: payOf },
+                ]}
+                columns={[
+                  { key: "date", label: "Créée le", value: (r: any) => r.createdAt || r.created_at || "", text: (r: any) => frDay(r.createdAt || r.created_at) },
+                  { key: "provider", label: "Prestataire", value: providerOf },
+                  { key: "amount", label: "Montant", num: true, value: totalOf, render: (r: any) => money(totalOf(r)) },
+                  { key: "deposit", label: "Acompte", num: true, value: depositOf, render: (r: any) => money(depositOf(r)) },
+                  { key: "pay", label: "Paiement", value: (r: any) => paymentLabel(payOf(r)), render: (r: any) => <span className={`dk-tag is-${payOf(r)}`}>{paymentLabel(payOf(r))}</span> },
+                  {
+                    key: "status",
+                    label: "Statut",
+                    value: (r: any) => statusLabel(r.status),
+                    render: (r: any) => (
+                      <>
+                        <span className={`dk-tag is-${r.status}`}>{statusLabel(r.status)}</span>
+                        {payOf(r) === "fully_paid" && r.status === "confirmed" && <small className="dk-hint">Prestation à confirmer</small>}
+                      </>
+                    ),
+                  },
+                  { key: "pay-now", label: "", render: (r: any) => (payOf(r) === "unpaid" && r.status !== "cancelled" ? <ReservationPaymentActions reservation={r} onUpdated={fetchData} /> : null) },
+                ]}
+                detail={(r: any) => ({
+                  title: providerOf(r),
+                  sub: <span className={`dk-tag is-${r.status}`}>{statusLabel(r.status)}</span>,
+                  fields: [
+                    ["Montant", money(totalOf(r))],
+                    ["Acompte", money(depositOf(r))],
+                    ["Paiement", paymentLabel(payOf(r))],
+                    ["Transaction", txOf(r)?.reference],
+                    ["Créée le", frDay(r.createdAt || r.created_at)],
+                  ],
+                  footer: (
+                    <>
+                      <ReservationPaymentActions reservation={r} onUpdated={fetchData} />
+                      {(txOf(r)?.proofCode || txOf(r)?.proof_code) && (
+                        <button type="button" className="dk-btn" onClick={() => downloadReservationProof(r)}>
+                          Télécharger le justificatif
+                        </button>
+                      )}
+                    </>
+                  ),
+                })}
+              />
             )}
 
             {activeTab === "quotes" && (
-              <div className="gi-vendor-dashboard-card">
-                <div className="gi-vendor-card-header">
-                  <h5>Mes Demandes de devis</h5>
-                  <div className="gi-header-btn">
-                    <Link className="gi-btn-2" href="/demande-devis">Nouvelle demande</Link>
-                  </div>
-                </div>
-                <div className="gi-vendor-card-body">
-                  <div className="gi-vendor-card-table">
-                    {loading ? (
-                      <p style={{ padding: "20px" }}>Chargement...</p>
-                    ) : quoteRequests.length === 0 ? (
-                      <div style={{ padding: "30px", textAlign: "center" }}>
-                        <p style={{ color: "#999", marginBottom: "15px" }}>Aucune demande de devis.</p>
-                        <Link href="/demande-devis" className="gi-btn-1">Faire une demande</Link>
-                      </div>
-                    ) : (
-                      <table className="table gi-vender-table">
-                        <thead>
-                          <tr>
-                            <th>Événement</th>
-                            <th>Date</th>
-                            <th>Budget</th>
-                            <th>Ville</th>
-                            <th>Statut</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {quoteRequests.map((q: any) => (
-                            <tr key={q.id}>
-                              <td>{q.eventType || q.event_type}</td>
-                              <td>{q.eventDate || q.event_date ? new Date(q.eventDate || q.event_date).toLocaleDateString("fr-FR") : "-"}</td>
-                              <td>{(q.proposedPrice ?? q.proposed_price ?? q.budget) ? money(Number(q.proposedPrice ?? q.proposed_price ?? q.budget)) : "-"}</td>
-                              <td>{q.location || "-"}</td>
-                              <td>
-                                <span className={`dk-tag is-${q.status}`}>{statusLabel(q.status)}</span>
-                                <Link href={`/devis/${q.id}`} className="d-block small mt-1">Voir / discuter</Link>
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    )}
-                  </div>
-                </div>
-              </div>
+              <DataTable
+                name="mes-devis"
+                rows={rowsOf(quoteRequests)}
+                total={count("quotes")}
+                empty={<><p>Aucune demande de devis.</p><Link href="/demande-devis" className="dk-btn is-main">Faire une demande</Link></>}
+                filters={[{ key: "status", label: "Tous les statuts", options: ["pending", "negotiating", "accepted", "paid", "declined"].map((k) => [k, statusLabel(k)] as [string, string]), value: (q: any) => q.status }]}
+                columns={[
+                  { key: "type", label: "Événement", value: (q: any) => typeLabel(q.eventType || q.event_type) },
+                  { key: "date", label: "Date prévue", value: (q: any) => q.eventDate || q.event_date || "", text: (q: any) => frDay(q.eventDate || q.event_date) },
+                  { key: "place", label: "Ville", value: (q: any) => q.location || "" },
+                  { key: "price", label: "Montant", num: true, value: quotePrice, render: (q: any) => (quotePrice(q) ? money(quotePrice(q)) : "À définir") },
+                  { key: "status", label: "Statut", value: (q: any) => statusLabel(q.status), render: (q: any) => <span className={`dk-tag is-${q.status}`}>{statusLabel(q.status)}</span> },
+                  { key: "open", label: "", render: (q: any) => <Link href={`/devis/${q.id}`} className="dk-btn">Voir et discuter</Link> },
+                ]}
+              />
             )}
 
             {activeTab === "tickets" && (
-              <div className="gi-vendor-dashboard-card">
-                <div className="gi-vendor-card-header">
-                  <h5>Mes Billets</h5>
-                </div>
-                <div className="gi-vendor-card-body">
-                  <div className="gi-vendor-card-table">
-                    {loading ? (
-                      <p style={{ padding: "20px" }}>Chargement...</p>
-                    ) : tickets.length === 0 ? (
-                      <div style={{ padding: "30px", textAlign: "center" }}>
-                        <p style={{ color: "#999", marginBottom: "15px" }}>Aucun billet acheté.</p>
-                        <Link href="/evenements" className="gi-btn-1">Voir les événements</Link>
-                      </div>
-                    ) : (
-                      <table className="table gi-vender-table">
-                        <thead>
-                          <tr>
-                            <th>Événement</th>
-                            <th>Date</th>
-                            <th>Lieu</th>
-                            <th>Quantité</th>
-                            <th>Code QR</th>
-                            <th>Paiement</th>
-                            <th>Actions</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {tickets.map((t: any, i: number) => (
-                            <tr key={i}>
-                              <td>{t.event?.title || "Événement"}</td>
-                              <td>{t.event?.event_date ? new Date(t.event.event_date).toLocaleDateString("fr-FR") : "-"}</td>
-                              <td>{t.event?.location || "-"}</td>
-                              <td>{t.quantity || 1}</td>
-                              <td>
-                                {t.qr_code || t.qrCode ? (
-                                  <span style={{ fontFamily: "monospace", fontSize: "12px", background: "#f5f5f5", padding: "3px 8px", borderRadius: "4px" }}>
-                                    {t.qr_code || t.qrCode}
-                                  </span>
-                                ) : "-"}
-                              </td>
-                              <td>{ticketPaymentLabel(t)}</td>
-                              <td>
-                                <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-                                  <button type="button" className="btn btn-outline-primary btn-sm" onClick={() => downloadTicket(t)}>
-                                    Télécharger
-                                  </button>
-                                  {["valid", "upcoming", "used"].includes(t.status) && (
-                                    <button type="button" className="btn btn-outline-secondary btn-sm" disabled={resending === t.id} onClick={() => resendTicket(t)}>
-                                      {resending === t.id ? "Envoi…" : "Renvoyer par e-mail"}
-                                    </button>
-                                  )}
-                                </div>
-                                {resend?.id === t.id && (
-                                  <p role="status" style={{ margin: "6px 0 0", fontSize: 12, color: resend?.ok ? "#1f7a3f" : "#b42318" }}>
-                                    {resend?.msg}
-                                  </p>
-                                )}
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    )}
-                  </div>
-                </div>
-              </div>
+              <>
+                {resend && <p role="status" className={resend.ok ? "dk-ok" : "dk-alert"}>{resend.msg}</p>}
+                <DataTable
+                  name="mes-billets"
+                  rows={rowsOf(tickets)}
+                  total={count("tickets")}
+                  empty={<><p>Aucun billet pour le moment.</p><Link href="/evenements" className="dk-btn is-main">Voir les événements</Link></>}
+                  columns={[
+                    { key: "event", label: "Événement", value: (t: any) => t.event?.title || "Événement", render: (t: any) => <strong>{t.event?.title || "Événement"}</strong> },
+                    { key: "date", label: "Date", value: (t: any) => t.event?.event_date || "", text: (t: any) => frDay(t.event?.event_date) },
+                    { key: "place", label: "Lieu", value: (t: any) => t.event?.location || "" },
+                    { key: "qty", label: "Quantité", num: true, value: (t: any) => Number(t.quantity || 1) },
+                    { key: "qr", label: "Code", value: (t: any) => t.qr_code || t.qrCode || "", render: (t: any) => (t.qr_code || t.qrCode ? <code>{t.qr_code || t.qrCode}</code> : "—") },
+                    { key: "pay", label: "Paiement", value: ticketPaymentLabel },
+                    {
+                      key: "actions",
+                      label: "",
+                      render: (t: any) => (
+                        <div className="dk-row-actions">
+                          <button type="button" className="dk-btn" onClick={() => downloadTicket(t)}>
+                            Télécharger
+                          </button>
+                          {["valid", "upcoming", "used"].includes(t.status) && (
+                            <button type="button" className="dk-btn" disabled={resending === t.id} onClick={() => resendTicket(t)}>
+                              {resending === t.id ? "Envoi…" : "Renvoyer par e-mail"}
+                            </button>
+                          )}
+                        </div>
+                      ),
+                    },
+                  ]}
+                />
+              </>
             )}
 
             {activeTab === "events" && (
-              <div className="gi-vendor-dashboard-card">
-                <div className="gi-vendor-card-header">
-                  <h5>Mes événements</h5>
-                  <div className="gi-header-btn">
-                    <Link className="gi-btn-2" href="/evenements/creer">Publier un événement</Link>
-                  </div>
-                </div>
-                <div className="gi-vendor-card-body">
-                  <div className="gi-vendor-card-table">
-                    {loading ? (
-                      <p style={{ padding: "20px" }}>Chargement...</p>
-                    ) : myEvents.length === 0 ? (
-                      <div style={{ padding: "30px", textAlign: "center" }}>
-                        <p style={{ color: "#999", marginBottom: "15px" }}>Aucun événement créé pour le moment.</p>
-                        <Link href="/evenements/creer" className="gi-btn-1">Publier un événement</Link>
-                      </div>
-                    ) : (
-                      <table className="table gi-vender-table">
-                        <thead>
-                          <tr>
-                            <th>Événement</th>
-                            <th>Date</th>
-                            <th>Ville</th>
-                            <th>Validation</th>
-                            <th>Statut</th>
-                            <th>Actions</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {myEvents.map((event: any) => (
-                            <tr key={event.id}>
-                              <td>
-                                <strong>{event.title}</strong>
-                                {event.rejectionReason || event.rejection_reason ? (
-                                  <span className="d-block small text-danger">
-                                    Motif : {event.rejectionReason || event.rejection_reason}
-                                  </span>
-                                ) : null}
-                              </td>
-                              <td>{eventDateValue(event) ? new Date(eventDateValue(event)).toLocaleDateString("fr-FR") : "-"}</td>
-                              <td>{event.city || "-"}</td>
-                              <td>
-                                <span className="dk-tag">{eventValidationLabel(event)}</span>
-                              </td>
-                              <td>
-                                <span className={`dk-tag is-${event.status}`}>{statusLabel(event.status)}</span>
-                              </td>
-                              <td>
-                                <div className="d-flex gap-2 flex-wrap">
-                                  <button
-                                    type="button"
-                                    className="btn btn-outline-secondary btn-sm"
-                                    onClick={() => void copyEventLink(event)}
-                                  >
-                                    Copier lien
-                                  </button>
-                                  {isApprovedValue(event) && event.status !== "cancelled" && (
-                                    <Link href={`/evenements/${event.id}`} className="btn btn-outline-secondary btn-sm">
-                                      Voir
-                                    </Link>
-                                  )}
-                                  {event.status !== "completed" && event.status !== "cancelled" && (
-                                    <>
-                                      <button
-                                        type="button"
-                                        className="btn btn-outline-primary btn-sm"
-                                        onClick={() => void handleRescheduleEvent(event)}
-                                      >
-                                        Reporter
-                                      </button>
-                                      {!isApprovedValue(event) && (
-                                        <>
-                                          <button
-                                            type="button"
-                                            className="btn btn-outline-primary btn-sm"
-                                            onClick={() => openEditEvent(event)}
-                                          >
-                                            Modifier
-                                          </button>
-                                        </>
-                                      )}
-                                      <button
-                                        type="button"
-                                        className="btn btn-outline-danger btn-sm"
-                                        onClick={() => void handleCancelEvent(event)}
-                                      >
-                                        Annuler
-                                      </button>
-                                    </>
-                                  )}
-                                  <button
-                                    type="button"
-                                    className="btn btn-outline-secondary btn-sm"
-                                    onClick={() => void downloadEventSales(event)}
-                                  >
-                                    Télécharger les ventes
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="btn btn-outline-success btn-sm"
-                                    onClick={() => openScanTicket(event)}
-                                  >
-                                    Scanner QR
-                                  </button>
-                                  {isFreeEventValue(event) && event.status !== "cancelled" && (
-                                    <button
-                                      type="button"
-                                      className="btn btn-outline-info btn-sm"
-                                      onClick={() => void openRegistrations(event)}
-                                    >
-                                      Voir les inscrits
-                                    </button>
-                                  )}
-                                </div>
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    )}
-                  </div>
-                </div>
-              </div>
+              <DataTable
+                name="mes-evenements"
+                rows={rowsOf(myEvents)}
+                total={count("events")}
+                empty={<><p>Aucun événement créé pour le moment.</p><Link href="/evenements/creer" className="dk-btn is-main">Publier un événement</Link></>}
+                filters={[{ key: "valid", label: "Toutes les validations", options: ["Validé", "En attente de validation", "Annulé"].map((k) => [k, k] as [string, string]), value: eventValidationLabel }]}
+                columns={[
+                  {
+                    key: "title",
+                    label: "Événement",
+                    value: (e: any) => e.title,
+                    render: (e: any) => (
+                      <>
+                        <strong>{e.title}</strong>
+                        {(e.rejectionReason || e.rejection_reason) && <small className="dk-hint is-bad">Motif : {e.rejectionReason || e.rejection_reason}</small>}
+                      </>
+                    ),
+                  },
+                  { key: "date", label: "Date", value: (e: any) => eventDateValue(e) || "", text: (e: any) => frDay(eventDateValue(e)) },
+                  { key: "city", label: "Ville", value: (e: any) => e.city || "" },
+                  { key: "valid", label: "Validation", value: eventValidationLabel, render: (e: any) => <span className={`dk-tag is-${e.status === "cancelled" ? "cancelled" : isApprovedValue(e) ? "accepted" : "pending"}`}>{eventValidationLabel(e)}</span> },
+                  { key: "status", label: "Statut", value: (e: any) => statusLabel(e.status) },
+                  {
+                    key: "actions",
+                    label: "",
+                    render: (event: any) => {
+                      const live = event.status !== "completed" && event.status !== "cancelled";
+                      return (
+                        <div className="dk-row-actions">
+                          <button type="button" className="dk-btn" onClick={() => openScanTicket(event)}>
+                            Scanner
+                          </button>
+                          <RowMenu
+                            label={`Actions sur ${event.title}`}
+                            items={[
+                              isApprovedValue(event) && event.status !== "cancelled" && { label: "Voir la page", icon: "fi-rr-eye", href: `/evenements/${event.id}` },
+                              { label: "Copier le lien", icon: "fi-rr-link", onClick: () => void copyEventLink(event) },
+                              isFreeEventValue(event) && event.status !== "cancelled" && { label: "Voir les inscrits", icon: "fi-rr-users", onClick: () => void openRegistrations(event) },
+                              { label: "Télécharger les ventes", icon: "fi-rr-download", onClick: () => void downloadEventSales(event) },
+                              live && !isApprovedValue(event) && { label: "Modifier", icon: "fi-rr-edit", onClick: () => openEditEvent(event) },
+                              live && { label: "Reporter", icon: "fi-rr-calendar-clock", onClick: () => setChange({ event, kind: "move", value: toDateTimeLocalValue(eventDateValue(event) || "") }) },
+                              live && { label: "Annuler l’événement", icon: "fi-rr-cross-circle", danger: true, onClick: () => setChange({ event, kind: "cancel", value: "" }) },
+                            ]}
+                          />
+                        </div>
+                      );
+                    },
+                  },
+                ]}
+              />
             )}
-            {activeTab === "reservations" && pager("reservations")}
-            {activeTab === "quotes" && pager("quotes")}
-            {activeTab === "tickets" && pager("tickets")}
-            {activeTab === "events" && pager("events")}
     </DashShell>
+
+    <Modal show={Boolean(change)} onHide={() => setChange(null)} centered>
+      <Form onSubmit={submitChange}>
+        <Modal.Header closeButton>
+          <Modal.Title>{change?.kind === "move" ? "Reporter l’événement" : "Annuler l’événement"}</Modal.Title>
+        </Modal.Header>
+        <Modal.Body>
+          <p>
+            <strong>{change?.event.title}</strong>
+          </p>
+          {change?.kind === "move" ? (
+            <Form.Group controlId="change-date">
+              <Form.Label>Nouvelle date et heure</Form.Label>
+              <Form.Control type="datetime-local" required value={change.value} onChange={(e) => setChange({ ...change, value: e.target.value })} />
+            </Form.Group>
+          ) : (
+            change && (
+              <Form.Group controlId="change-reason">
+                <Form.Label>Motif (facultatif)</Form.Label>
+                <Form.Control as="textarea" rows={3} value={change.value} onChange={(e) => setChange({ ...change, value: e.target.value })} />
+              </Form.Group>
+            )
+          )}
+          {change?.error && <p className="dk-alert">{change.error}</p>}
+        </Modal.Body>
+        <Modal.Footer>
+          <button type="button" className="dk-btn" onClick={() => setChange(null)}>
+            Fermer
+          </button>
+          <button type="submit" className={`dk-btn ${change?.kind === "cancel" ? "is-danger" : "is-main"}`} disabled={change?.busy}>
+            {change?.busy ? "Enregistrement…" : change?.kind === "move" ? "Reporter" : "Annuler l’événement"}
+          </button>
+        </Modal.Footer>
+      </Form>
+    </Modal>
 
     <Modal show={Boolean(editingEvent)} onHide={() => setEditingEvent(null)} size="lg" centered>
       <Modal.Header closeButton>
-        <Modal.Title>Modifier l&apos;evenement</Modal.Title>
+        <Modal.Title>Modifier l’événement</Modal.Title>
       </Modal.Header>
       <Modal.Body>
         <Row className="g-3">
           <Col md={6}>
-            <Form.Label>Type d&apos;evenement *</Form.Label>
+            <Form.Label>Type d’événement *</Form.Label>
             <Form.Select
               value={editForm.event_type}
               onChange={(e) => setEditForm({ ...editForm, event_type: e.target.value })}

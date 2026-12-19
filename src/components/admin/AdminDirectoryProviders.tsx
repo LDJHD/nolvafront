@@ -1,272 +1,129 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { adminApi } from "@/lib/api";
-import { normalizeList } from "@/lib/nolvaData";
 import { useProviderTypes } from "@/lib/useCatalog";
 import { getProviderLabel, getProviderTypeLabel } from "@/lib/providerUtils";
 import { toBooleanFlag } from "@/lib/providerDisplay";
 import { showErrorToast, showSuccessToast } from "../toast-popup/Toastify";
-import { Form } from "react-bootstrap";
-import Link from "next/link";
+import { AskDialog, DataTable, RowMenu, fetchAll } from "../dashkit/table";
+
+const STATUS: Record<string, string> = { active: "Actif", pending: "En attente", inactive: "Inactif" };
+const verified = (p: any) => toBooleanFlag(p.isVerified ?? p.is_verified);
+const available = (p: any) => toBooleanFlag(p.isAvailable ?? p.is_available);
+const points = (p: any) => Number(p.ratingPoints ?? p.rating_points ?? 0);
 
 const AdminDirectoryProviders = () => {
-  const { types: providerTypes } = useProviderTypes();
-  const [search, setSearch] = useState("");
-  const [type, setType] = useState("");
-  const [status, setStatus] = useState("");
-  const [page, setPage] = useState(1);
-  const [rows, setRows] = useState<any[]>([]);
-  const [meta, setMeta] = useState<any>(null);
-  const [loading, setLoading] = useState(false);
-  const [pointInputs, setPointInputs] = useState<Record<number, string>>({});
+  const { types } = useProviderTypes();
+  const [rows, setRows] = useState<any[] | null>(null);
+  const [total, setTotal] = useState(0);
+  const [error, setError] = useState("");
+  const [pointsFor, setPointsFor] = useState<any>(null);
 
-  const load = useCallback(
-    async (pageOverride?: number) => {
-      const p = pageOverride ?? page;
-      setLoading(true);
-      try {
-        const res = await adminApi.listManageProviders({
-          page: p,
-          limit: 100,
-          search: search.trim() || undefined,
-          type: type || undefined,
-          status: status || undefined,
-        });
-        setRows(normalizeList(res.data));
-        setMeta((res.data as any)?.meta || null);
-        if (pageOverride !== undefined) setPage(pageOverride);
-      } catch {
-        setRows([]);
-        setMeta(null);
-      } finally {
-        setLoading(false);
-      }
-    },
-    [page, search, type, status]
-  );
-
+  const load = useCallback(async () => {
+    try {
+      const r = await fetchAll(adminApi.listManageProviders, { limit: 100 });
+      setRows(r.rows);
+      setTotal(r.total);
+      setError("");
+    } catch {
+      setRows((old) => old || []);
+      setError("La liste n’a pas pu être chargée. Réessayez avec « Actualiser ».");
+    }
+  }, []);
   useEffect(() => {
     void load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- recherche via « Filtrer »
-  }, [page]);
+  }, [load]);
 
-  const updateRow = async (id: number, payload: Record<string, unknown>) => {
+  const update = async (id: number, payload: Record<string, unknown>) => {
     try {
       await adminApi.updateManageProvider(id, payload);
       showSuccessToast("Prestataire mis à jour");
-      void load(page);
+      await load();
+      return true;
     } catch (e: any) {
-      showErrorToast(e.response?.data?.message || "Erreur");
+      showErrorToast(e.response?.data?.message || "La modification n’a pas été enregistrée.");
+      return false;
     }
   };
 
-  return (
-    <div className="gi-vendor-dashboard-card">
-      <div className="gi-vendor-card-header">
-        <h5 className="mb-0">Tous les prestataires</h5>
-      </div>
-      <div className="gi-vendor-card-body">
-        <div className="row g-2 align-items-end mb-3">
-          <div className="col-md-4">
-            <Form.Label className="small mb-0">Recherche</Form.Label>
-            <Form.Control
-              size="sm"
-              placeholder="Nom commercial, e-mail client…"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-          </div>
-          <div className="col-md-2">
-            <Form.Label className="small mb-0">Type</Form.Label>
-            <Form.Select size="sm" value={type} onChange={(e) => setType(e.target.value)}>
-              <option value="">Tous</option>
-              {providerTypes.map((t) => (
-                <option key={t.slug} value={t.slug}>
-                  {t.label}
-                </option>
-              ))}
-            </Form.Select>
-          </div>
-          <div className="col-md-2">
-            <Form.Label className="small mb-0">Statut compte</Form.Label>
-            <Form.Select size="sm" value={status} onChange={(e) => setStatus(e.target.value)}>
-              <option value="">Tous</option>
-              <option value="active">Actif</option>
-              <option value="pending">En attente</option>
-              <option value="inactive">Inactif</option>
-            </Form.Select>
-          </div>
-          <div className="col-md-4 d-flex gap-2">
-            <button type="button" className="gi-btn-1 btn-sm" onClick={() => void load(1)}>
-              Filtrer
-            </button>
-            <button
-              type="button"
-              className="gi-btn-2 btn-sm"
-              onClick={() => {
-                setSearch("");
-                setType("");
-                setStatus("");
-                void load(1);
-              }}
-            >
-              Réinitialiser
-            </button>
-          </div>
-        </div>
+  const catalog = useMemo(() => types.map((t) => ({ slug: t.slug, label: t.label })), [types]);
+  const status = (p: any) => <span className={`dk-tag is-${p.status}`}>{STATUS[p.status] || p.status}</span>;
+  const city = (p: any) => p.city || p.user?.city || "";
 
-        <div className="table-responsive">
-          {loading ? (
-            <p>Chargement...</p>
-          ) : (
-            <table className="table gi-vender-table">
-              <thead>
-                <tr>
-                  <th>ID</th>
-                  <th>Activité</th>
-                  <th>Type</th>
-                  <th>Statut</th>
-                  <th>Vérifié</th>
-                  <th>Points</th>
-                  <th>Disponible</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.length === 0 ? (
-                  <tr>
-                    <td colSpan={8}>Aucun prestataire</td>
-                  </tr>
-                ) : (
-                  rows.map((p: any) => {
-                    const st = p.status;
-                    const ver = toBooleanFlag(p.isVerified ?? p.is_verified);
-                    const av = toBooleanFlag(p.isAvailable ?? p.is_available);
-                    const catalog = providerTypes.map((t) => ({ slug: t.slug, label: t.label }));
-                    return (
-                      <tr key={p.id}>
-                        <td>{p.id}</td>
-                        <td>
-                          <strong>{getProviderLabel(p)}</strong>
-                          <div>
-                            <Link href={`/prestataires/${p.id}`} className="small" target="_blank">
-                              Fiche publique
-                            </Link>
-                          </div>
-                        </td>
-                        <td>{getProviderTypeLabel(p, catalog)}</td>
-                        <td>{st}</td>
-                        <td>{ver ? "Oui" : "Non"}</td>
-                        <td><strong>{Number(p.ratingPoints ?? p.rating_points ?? 0)}</strong></td>
-                        <td>{av ? "Oui" : "Non"}</td>
-                        <td className="text-nowrap">
-                          {st !== "active" && (
-                            <button
-                              type="button"
-                              className="btn btn-sm btn-success me-1"
-                              onClick={() => updateRow(p.id, { status: "active" })}
-                            >
-                              Activer
-                            </button>
-                          )}
-                          {st === "active" && (
-                            <button
-                              type="button"
-                              className="btn btn-sm btn-outline-warning me-1"
-                              onClick={() => updateRow(p.id, { status: "inactive" })}
-                            >
-                              Désactiver
-                            </button>
-                          )}
-                          {!ver && (
-                            <button
-                              type="button"
-                              className="btn btn-sm btn-outline-primary me-1"
-                              onClick={() => updateRow(p.id, { is_verified: true })}
-                            >
-                              Vérifier
-                            </button>
-                          )}
-                          {ver && (
-                            <button
-                              type="button"
-                              className="btn btn-sm btn-outline-secondary me-1"
-                              onClick={() => updateRow(p.id, { is_verified: false })}
-                            >
-                              Retirer vérif.
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            className="btn btn-sm btn-outline-dark"
-                            onClick={() => updateRow(p.id, { is_available: !av })}
-                          >
-                            {av ? "Indispo" : "Dispo"}
-                          </button>
-                          <div className="d-inline-flex align-items-center gap-1 ms-1">
-                            <input
-                              type="number"
-                              min={1}
-                              className="form-control form-control-sm"
-                              style={{ width: 82 }}
-                              placeholder="Pts"
-                              value={pointInputs[p.id] || ""}
-                              onChange={(e) =>
-                                setPointInputs((prev) => ({ ...prev, [p.id]: e.target.value }))
-                              }
-                            />
-                            <button
-                              type="button"
-                              className="btn btn-sm btn-outline-danger"
-                              onClick={() => {
-                                const value = Number(pointInputs[p.id] || 0);
-                                if (!value) {
-                                  showErrorToast("Renseignez un nombre de points");
-                                  return;
-                                }
-                                updateRow(p.id, { rating_points_delta: value });
-                                setPointInputs((prev) => ({ ...prev, [p.id]: "" }));
-                              }}
-                            >
-                              Ajouter
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          )}
-        </div>
-        {meta && meta.last_page > 1 && (
-          <div className="d-flex justify-content-between align-items-center mt-2">
-            <span className="small text-muted">
-              Page {meta.current_page} / {meta.last_page}
-            </span>
-            <div className="btn-group btn-group-sm">
-              <button
-                type="button"
-                className="btn btn-outline-secondary"
-                disabled={page <= 1}
-                onClick={() => void load(page - 1)}
-              >
-                Précédent
-              </button>
-              <button
-                type="button"
-                className="btn btn-outline-secondary"
-                disabled={page >= (meta.last_page || 1)}
-                onClick={() => void load(page + 1)}
-              >
-                Suivant
-              </button>
-            </div>
-          </div>
-        )}
-      </div>
-    </div>
+  return (
+    <>
+      <DataTable
+        name="nolva-prestataires"
+        rows={rows}
+        total={total}
+        error={error}
+        empty={<p>Aucun prestataire inscrit.</p>}
+        actions={
+          <button type="button" className="dk-btn" onClick={load}>
+            <i className="fi fi-rr-refresh" aria-hidden="true" /> Actualiser
+          </button>
+        }
+        filters={[
+          { key: "type", label: "Tous les métiers", options: types.map((t) => [t.slug, t.label] as [string, string]), value: (p: any) => p.type },
+          { key: "status", label: "Tous les statuts", options: Object.entries(STATUS), value: (p: any) => p.status },
+          { key: "verified", label: "Vérifiés ou non", options: [["1", "Vérifiés"], ["0", "Non vérifiés"]], value: (p: any) => (verified(p) ? "1" : "0") },
+        ]}
+        columns={[
+          { key: "name", label: "Prestataire", value: (p: any) => getProviderLabel(p), render: (p: any) => <strong>{getProviderLabel(p)}</strong> },
+          { key: "type", label: "Métier", value: (p: any) => getProviderTypeLabel(p, catalog) },
+          { key: "city", label: "Ville", value: city, render: (p: any) => city(p) || "—" },
+          { key: "points", label: "Points", num: true, value: points },
+          { key: "available", label: "Disponible", value: (p: any) => (available(p) ? "Oui" : "Non") },
+          { key: "verified", label: "Vérification", value: (p: any) => (verified(p) ? "Vérifié" : "Non vérifié"), render: (p: any) => <span className={`dk-tag${verified(p) ? " is-confirmed" : ""}`}>{verified(p) ? "Vérifié" : "Non vérifié"}</span> },
+          { key: "status", label: "Statut", value: (p: any) => STATUS[p.status] || p.status, render: status },
+          {
+            key: "actions",
+            label: "",
+            render: (p: any) => (
+              <RowMenu
+                label={`Actions sur ${getProviderLabel(p)}`}
+                items={[
+                  { label: "Voir la fiche publique", icon: "fi-rr-eye", href: `/prestataires/${p.id}` },
+                  { label: verified(p) ? "Retirer la vérification" : "Vérifier le profil", icon: "fi-rr-shield-check", onClick: () => update(p.id, { is_verified: !verified(p) }) },
+                  { label: available(p) ? "Marquer indisponible" : "Marquer disponible", icon: "fi-rr-calendar", onClick: () => update(p.id, { is_available: !available(p) }) },
+                  { label: "Ajouter des points", icon: "fi-rr-star", onClick: () => setPointsFor(p) },
+                  p.status === "active"
+                    ? { label: "Désactiver le compte", icon: "fi-rr-lock", danger: true, onClick: () => update(p.id, { status: "inactive" }) }
+                    : { label: "Activer le compte", icon: "fi-rr-check", onClick: () => update(p.id, { status: "active" }) },
+                ]}
+              />
+            ),
+          },
+        ]}
+        detail={(p: any) => ({
+          title: getProviderLabel(p),
+          sub: status(p),
+          fields: [
+            ["Métier", getProviderTypeLabel(p, catalog)],
+            ["Spécialité", p.specialty],
+            ["Ville", city(p)],
+            ["Responsable", `${p.user?.firstName || ""} ${p.user?.lastName || ""}`.trim()],
+            ["E-mail", p.user?.email],
+            ["Téléphone", p.user?.phone],
+            ["Vérification", verified(p) ? "Vérifié" : "Non vérifié"],
+            ["Disponible", available(p) ? "Oui" : "Non"],
+            ["Points", String(points(p))],
+          ],
+        })}
+      />
+      {pointsFor && (
+        <AskDialog
+          title="Ajouter des points"
+          text={`${getProviderLabel(pointsFor)} a ${points(pointsFor)} points.`}
+          label="Nombre de points à ajouter"
+          type="number"
+          confirm="Ajouter"
+          check={(v) => (Number.isInteger(Number(v)) && Number(v) > 0 ? "" : "Indiquez un nombre entier supérieur à 0.")}
+          onConfirm={(v) => update(pointsFor.id, { rating_points_delta: Number(v) })}
+          onClose={() => setPointsFor(null)}
+        />
+      )}
+    </>
   );
 };
 

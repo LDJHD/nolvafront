@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useSelector } from "react-redux";
 import { RootState } from "@/store";
 import { providersApi, quoteRequestsApi, reservationsApi } from "@/lib/api";
@@ -12,7 +12,9 @@ import NolvaContractDownloadButton from "@/components/legal/NolvaContractDownloa
 import ProfileCompletion from "@/components/user-profile/ProfileCompletion";
 import ProviderProfileForm from "@/components/user-profile/ProviderProfileForm";
 import { Bars, C, Donut, Funnel, fmt, money } from "../dashkit/charts";
-import { Card, DashShell, KpiCard, type NavGroup, Pager, PeriodBar, StatsFrame, TodoList, TrendCard, useStats, useTab } from "../dashkit/kit";
+import { providerNav } from "../dashkit/shell";
+import { DataTable, RowMenu, fetchAll } from "../dashkit/table";
+import { Card, DashShell, KpiCard, PeriodBar, StatsFrame, TodoList, TrendCard, useStats, useTab } from "../dashkit/kit";
 
 const TABS = ["overview", "quotes", "bookings", "income", "profile"];
 const TITLES: Record<string, [string, string]> = {
@@ -33,32 +35,19 @@ const avatarOf = (p: any, user: any) => {
   return !src ? "" : /^(data:|https?:|\/)/.test(src) ? src : `/${src}`;
 };
 
-/** Liste paginée provenant de l'API. */
-function usePaged(fetcher: (params: any) => Promise<any>) {
-  const [page, setPage] = useState(1);
-  const [status, setStatus] = useState("");
-  const [rows, setRows] = useState<any[] | null>(null);
-  const [meta, setMeta] = useState<any>(null);
-  const [error, setError] = useState("");
+/** Liste complète provenant de l'API. */
+function useRows(fetcher: (params: any) => Promise<any>) {
+  const [state, setState] = useState<{ rows: any[] | null; total: number; error: string }>({ rows: null, total: 0, error: "" });
   useEffect(() => {
     let live = true;
-    fetcher({ page, status: status || undefined })
-      .then((r) => {
-        if (!live) return;
-        setRows(Array.isArray(r.data) ? r.data : r.data?.data || []);
-        setMeta(r.data?.meta);
-        setError("");
-      })
-      .catch(() => live && (setRows([]), setError("Chargement impossible. Réessayez dans un instant.")));
+    fetchAll(fetcher)
+      .then((r) => live && setState({ ...r, error: "" }))
+      .catch(() => live && setState({ rows: [], total: 0, error: "Chargement impossible. Réessayez dans un instant." }));
     return () => {
       live = false;
     };
-  }, [fetcher, page, status]);
-  const filter = useCallback((s: string) => {
-    setStatus(s);
-    setPage(1);
-  }, []);
-  return { rows, meta, setPage, status, filter, error };
+  }, [fetcher]);
+  return state;
 }
 
 function Overview({ go, typeLabel }: { go: (t: string) => void; typeLabel: (s: string) => string }) {
@@ -203,73 +192,42 @@ function Income() {
   );
 }
 
+const priceOf = (q: any) => Number(q.agreedPrice ?? q.proposedPrice ?? q.budget ?? 0);
+
 function Quotes({ typeLabel }: { typeLabel: (s: string) => string }) {
-  const { rows, meta, setPage, status, filter, error } = usePaged(quoteRequestsApi.providerRequests);
+  const { rows, total, error } = useRows(quoteRequestsApi.providerRequests);
   return (
-    <Card
-      title="Toutes les demandes"
-      action={
-        <select className="form-select" style={{ width: "auto" }} value={status} onChange={(e) => filter(e.target.value)} aria-label="Filtrer par statut">
-          <option value="">Tous les statuts</option>
-          {["pending", "negotiating", "accepted", "paid", "declined"].map((k) => (
-            <option key={k} value={k}>
-              {QUOTE_ONE[k]}
-            </option>
-          ))}
-        </select>
-      }
-    >
-      {error && <p className="dk-alert">{error}</p>}
-      {rows === null ? (
-        <p className="dk-empty">Chargement…</p>
-      ) : !rows.length ? (
-        <p className="dk-empty">{status ? "Aucune demande avec ce statut." : "Aucune demande pour le moment. Complétez votre fiche pour être mieux trouvé."}</p>
-      ) : (
-        <div className="dk-table-wrap" style={{ maxHeight: "none" }}>
-          <table>
-            <thead>
-              <tr>
-                <th>Client</th>
-                <th>Événement</th>
-                <th>Date</th>
-                <th>Lieu</th>
-                <th>Budget</th>
-                <th>Statut</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((q) => {
-                const price = q.agreedPrice ?? q.proposedPrice ?? q.budget;
-                return (
-                  <tr key={q.id}>
-                    <td>{clientName(q.user)}</td>
-                    <td>{typeLabel(q.eventType)}</td>
-                    <td>{day(q.eventDate)}</td>
-                    <td>{q.location || "—"}</td>
-                    <td>{price ? money(Number(price)) : "À définir"}</td>
-                    <td>
-                      <span className={`dk-tag is-${q.status}`}>{QUOTE_ONE[q.status] || q.status}</span>
-                    </td>
-                    <td>
-                      <Link className="dk-link" href={`/devis/${q.id}`}>
-                        {["pending", "negotiating"].includes(q.status) ? "Répondre" : "Ouvrir"}
-                      </Link>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
-      <Pager meta={meta} onPage={setPage} />
-    </Card>
+    <DataTable
+      name="mes-demandes-de-devis"
+      rows={rows}
+      total={total}
+      error={error}
+      empty={<p>Aucune demande pour le moment. Complétez votre fiche pour être mieux trouvé.</p>}
+      filters={[{ key: "status", label: "Tous les statuts", options: ["pending", "negotiating", "accepted", "paid", "declined"].map((k) => [k, QUOTE_ONE[k]] as [string, string]), value: (q: any) => q.status }]}
+      columns={[
+        { key: "received", label: "Reçue le", value: (q: any) => q.createdAt || "", text: (q: any) => day(q.createdAt) },
+        { key: "client", label: "Client", value: (q: any) => clientName(q.user) },
+        { key: "type", label: "Événement", value: (q: any) => typeLabel(q.eventType) },
+        { key: "date", label: "Date prévue", value: (q: any) => q.eventDate || "", text: (q: any) => day(q.eventDate) },
+        { key: "place", label: "Lieu", value: (q: any) => q.location || "" },
+        { key: "price", label: "Montant", num: true, value: priceOf, render: (q: any) => (priceOf(q) ? money(priceOf(q)) : "À définir") },
+        { key: "status", label: "Statut", value: (q: any) => QUOTE_ONE[q.status] || q.status, render: (q: any) => <span className={`dk-tag is-${q.status}`}>{QUOTE_ONE[q.status] || q.status}</span> },
+        {
+          key: "open",
+          label: "",
+          render: (q: any) => (
+            <Link className={`dk-btn${["pending", "negotiating"].includes(q.status) ? " is-main" : ""}`} href={`/devis/${q.id}`}>
+              {["pending", "negotiating"].includes(q.status) ? "Répondre" : "Ouvrir"}
+            </Link>
+          ),
+        },
+      ]}
+    />
   );
 }
 
 function Bookings() {
-  const { rows, meta, setPage, error } = usePaged(reservationsApi.providerReservations);
+  const { rows, total, error } = useRows(reservationsApi.providerReservations);
   const proof = (r: any) => {
     const t = r.payment_transaction;
     downloadPaymentProof({
@@ -289,65 +247,61 @@ function Bookings() {
     });
   };
   return (
-    <Card title="Toutes les réservations">
-      {error && <p className="dk-alert">{error}</p>}
-      {rows === null ? (
-        <p className="dk-empty">Chargement…</p>
-      ) : !rows.length ? (
-        <p className="dk-empty">Aucune réservation pour le moment.</p>
-      ) : (
-        <div className="dk-table-wrap" style={{ maxHeight: "none" }}>
-          <table>
-            <thead>
-              <tr>
-                <th>Client</th>
-                <th>Créée le</th>
-                <th>Montant</th>
-                <th>Acompte</th>
-                <th>Paiement</th>
-                <th>Statut</th>
-                <th>Documents</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => (
-                <tr key={r.id}>
-                  <td>
-                    {clientName(r.user)}
-                    {r.user?.phone && <small style={{ display: "block" }}>{r.user.phone}</small>}
-                  </td>
-                  <td>{day(r.createdAt)}</td>
-                  <td>{money(Number(r.totalAmount))}</td>
-                  <td>{money(Number(r.depositAmount))}</td>
-                  <td>
-                    <span className={`dk-tag is-${r.paymentStatus}`}>{PAY_ONE[r.paymentStatus] || r.paymentStatus}</span>
-                  </td>
-                  <td>
-                    <span className={`dk-tag is-${r.status}`}>{BOOKING_ONE[r.status] || r.status}</span>
-                  </td>
-                  <td>
-                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                      {r.quoteRequestId && (
-                        <Link className="dk-link" href={`/devis/${r.quoteRequestId}`}>
-                          Échanges
-                        </Link>
-                      )}
-                      {["deposit_paid", "fully_paid"].includes(r.paymentStatus) && <NolvaContractDownloadButton actorLabel="prestataire" className="dk-link" label="Contrat" />}
-                      {r.payment_transaction?.proofCode && (
-                        <button type="button" className="dk-link" onClick={() => proof(r)}>
-                          Justificatif
-                        </button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-      <Pager meta={meta} onPage={setPage} />
-    </Card>
+    <DataTable
+      name="mes-reservations"
+      rows={rows}
+      total={total}
+      error={error}
+      empty={<p>Aucune réservation pour le moment.</p>}
+      filters={[
+        { key: "status", label: "Tous les statuts", options: Object.entries(BOOKING_ONE), value: (r: any) => r.status },
+        { key: "pay", label: "Tous les paiements", options: Object.entries(PAY_ONE), value: (r: any) => r.paymentStatus },
+      ]}
+      columns={[
+        { key: "date", label: "Créée le", value: (r: any) => r.createdAt || "", text: (r: any) => day(r.createdAt) },
+        { key: "client", label: "Client", value: (r: any) => clientName(r.user) },
+        { key: "phone", label: "Téléphone", value: (r: any) => r.user?.phone || "" },
+        { key: "amount", label: "Montant", num: true, value: (r: any) => Number(r.totalAmount || 0), render: (r: any) => money(Number(r.totalAmount)) },
+        { key: "pay", label: "Paiement", value: (r: any) => PAY_ONE[r.paymentStatus] || r.paymentStatus, render: (r: any) => <span className={`dk-tag is-${r.paymentStatus}`}>{PAY_ONE[r.paymentStatus] || r.paymentStatus}</span> },
+        { key: "status", label: "Statut", value: (r: any) => BOOKING_ONE[r.status] || r.status, render: (r: any) => <span className={`dk-tag is-${r.status}`}>{BOOKING_ONE[r.status] || r.status}</span> },
+        {
+          key: "actions",
+          label: "",
+          render: (r: any) => (
+            <RowMenu
+              label={`Actions sur la réservation de ${clientName(r.user)}`}
+              items={[
+                r.quoteRequestId && { label: "Ouvrir les échanges", icon: "fi-rr-comment-alt", href: `/devis/${r.quoteRequestId}` },
+                r.payment_transaction?.proofCode && { label: "Télécharger le justificatif", icon: "fi-rr-download", onClick: () => proof(r) },
+              ]}
+            />
+          ),
+        },
+      ]}
+      detail={(r: any) => ({
+        title: clientName(r.user),
+        sub: <span className={`dk-tag is-${r.status}`}>{BOOKING_ONE[r.status] || r.status}</span>,
+        fields: [
+          ["Téléphone", r.user?.phone],
+          ["E-mail", r.user?.email],
+          ["Montant", money(Number(r.totalAmount))],
+          ["Acompte", money(Number(r.depositAmount))],
+          ["Paiement", PAY_ONE[r.paymentStatus] || r.paymentStatus],
+          ["Transaction", r.payment_transaction?.reference],
+          ["Créée le", day(r.createdAt)],
+        ],
+        footer: (
+          <>
+            {r.quoteRequestId && (
+              <Link className="dk-btn is-main" href={`/devis/${r.quoteRequestId}`}>
+                Ouvrir les échanges
+              </Link>
+            )}
+            {["deposit_paid", "fully_paid"].includes(r.paymentStatus) && <NolvaContractDownloadButton actorLabel="prestataire" className="dk-btn" label="Contrat" />}
+          </>
+        ),
+      })}
+    />
   );
 }
 
@@ -381,45 +335,28 @@ export default function VendorDeshboard() {
   const typeLabel = (slug: string) => eventTypes.find((t: any) => t.slug === slug)?.label || slug || "Événement";
   const trade = types.find((t: any) => t.slug === provider?.type)?.label || "Prestataire";
   const name = provider?.businessName || `${user.firstName} ${user.lastName}`;
-  const nav: NavGroup[] = [
-    {
-      title: "Mon activité",
-      items: [
-        { key: "overview", label: "Tableau de bord", icon: "fi-rr-apps" },
-        { key: "quotes", label: "Demandes de devis", icon: "fi-rr-inbox", badge: todo },
-        { key: "bookings", label: "Réservations", icon: "fi-rr-calendar-check" },
-        { key: "income", label: "Revenus", icon: "fi-rr-coins" },
-      ],
-    },
-    {
-      title: "Ma vitrine",
-      items: [
-        { key: "profile", label: "Ma fiche prestataire", icon: "fi-rr-id-badge" },
-        ...(provider?.id ? [{ key: "public", label: "Voir ma page publique", icon: "fi-rr-eye", href: `/prestataires/${provider.id}` }] : []),
-        { key: "venues", label: "Gérer mes salles", icon: "fi-rr-building", href: "/espace-salles" },
-        { key: "rental", label: "Mon agence de location", icon: "fi-rr-box-alt", href: "/espace-location" },
-      ],
-    },
-    {
-      title: "Mon compte",
-      items: [
-        { key: "client", label: "Mes achats et événements", icon: "fi-rr-ticket", href: "/user-dashboard" },
-        { key: "account", label: "Mon compte", icon: "fi-rr-user", href: "/user-profile" },
-      ],
-    },
-  ];
-
   return (
     <DashShell
-      space={trade}
+      spaceKey="provider"
       name={name}
       avatar={avatarOf(provider, user)}
-      nav={nav}
+      nav={providerNav(todo)}
       active={tab}
       onSelect={go}
       title={tab === "overview" ? `Bonjour ${user.firstName}` : TITLES[tab][0]}
-      sub={TITLES[tab][1]}
-      actions={provider && <span className={`dk-tag ${provider.isVerified ? "is-paid" : ""}`}>{provider.isVerified ? "Profil vérifié" : "Profil non vérifié"} · {fmt(Number(provider.ratingPoints || 0))} points</span>}
+      sub={tab === "overview" ? `${trade} · ${TITLES[tab][1]}` : TITLES[tab][1]}
+      actions={
+        provider && (
+          <>
+            <span className={`dk-tag ${provider.isVerified ? "is-paid" : ""}`}>
+              {provider.isVerified ? "Profil vérifié" : "Profil non vérifié"} · {fmt(Number(provider.ratingPoints || 0))} points
+            </span>
+            <Link className="dk-btn" href={`/prestataires/${provider.id}`} target="_blank">
+              Voir ma page publique
+            </Link>
+          </>
+        )
+      }
     >
       {tab === "overview" && <Overview go={go} typeLabel={typeLabel} />}
       {tab === "quotes" && <Quotes typeLabel={typeLabel} />}

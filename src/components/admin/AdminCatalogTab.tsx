@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { adminApi } from "@/lib/api";
 import { showErrorToast, showSuccessToast } from "../toast-popup/Toastify";
+import { DataTable } from "../dashkit/table";
 import { Col, Form, Row } from "react-bootstrap";
 
 type CatalogItem = {
@@ -13,6 +14,8 @@ type CatalogItem = {
   sortOrder?: number;
   sort_order?: number;
 };
+
+const isActive = (t: CatalogItem) => Boolean(t.isActive ?? t.is_active ?? true);
 
 const AdminCatalogTab = () => {
   const [eventTypes, setEventTypes] = useState<CatalogItem[]>([]);
@@ -106,37 +109,24 @@ const AdminCatalogTab = () => {
                 Ajouter
               </button>
             </Form>
-            <div className="table-responsive">
-              <table className="table table-sm gi-vender-table">
-                <thead>
-                  <tr>
-                    <th>Libellé</th>
-                    <th>Slug</th>
-                    <th>Statut</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {eventTypes.map((t) => {
-                    const active = t.isActive ?? t.is_active ?? true;
-                    return (
-                      <tr key={t.id}>
-                        <td>{t.label}</td>
-                        <td style={{ fontSize: "11px" }}>{t.slug}</td>
-                        <td>
-                          <button
-                            type="button"
-                            className={`btn btn-sm ${active ? "btn-success" : "btn-secondary"}`}
-                            onClick={() => toggleEvent(t)}
-                          >
-                            {active ? "Actif" : "Inactif"}
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+            <DataTable
+              name="nolva-types-evenements"
+              rows={eventTypes}
+              empty={<p>Aucun type enregistré.</p>}
+              columns={[
+                { key: "label", label: "Libellé", value: (t: CatalogItem) => t.label, render: (t: CatalogItem) => <strong>{t.label}</strong> },
+                { key: "active", label: "Statut", value: (t: CatalogItem) => (isActive(t) ? "Actif" : "Inactif"), render: (t: CatalogItem) => <span className={`dk-tag is-${isActive(t) ? "active" : "inactive"}`}>{isActive(t) ? "Actif" : "Inactif"}</span> },
+                {
+                  key: "go",
+                  label: "",
+                  render: (t: CatalogItem) => (
+                    <button type="button" className="dk-btn" aria-label={`${isActive(t) ? "Désactiver" : "Activer"} ${t.label}`} onClick={() => toggleEvent(t)}>
+                      {isActive(t) ? "Désactiver" : "Activer"}
+                    </button>
+                  ),
+                },
+              ]}
+            />
           </div>
         </div>
       </Col>
@@ -157,37 +147,24 @@ const AdminCatalogTab = () => {
                 Ajouter
               </button>
             </Form>
-            <div className="table-responsive">
-              <table className="table table-sm gi-vender-table">
-                <thead>
-                  <tr>
-                    <th>Libellé</th>
-                    <th>Slug</th>
-                    <th>Statut</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {providerTypes.map((t) => {
-                    const active = t.isActive ?? t.is_active ?? true;
-                    return (
-                      <tr key={t.id}>
-                        <td>{t.label}</td>
-                        <td style={{ fontSize: "11px" }}>{t.slug}</td>
-                        <td>
-                          <button
-                            type="button"
-                            className={`btn btn-sm ${active ? "btn-success" : "btn-secondary"}`}
-                            onClick={() => toggleProvider(t)}
-                          >
-                            {active ? "Actif" : "Inactif"}
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+            <DataTable
+              name="nolva-types-prestataires"
+              rows={providerTypes}
+              empty={<p>Aucun type enregistré.</p>}
+              columns={[
+                { key: "label", label: "Libellé", value: (t: CatalogItem) => t.label, render: (t: CatalogItem) => <strong>{t.label}</strong> },
+                { key: "active", label: "Statut", value: (t: CatalogItem) => (isActive(t) ? "Actif" : "Inactif"), render: (t: CatalogItem) => <span className={`dk-tag is-${isActive(t) ? "active" : "inactive"}`}>{isActive(t) ? "Actif" : "Inactif"}</span> },
+                {
+                  key: "go",
+                  label: "",
+                  render: (t: CatalogItem) => (
+                    <button type="button" className="dk-btn" aria-label={`${isActive(t) ? "Désactiver" : "Activer"} ${t.label}`} onClick={() => toggleProvider(t)}>
+                      {isActive(t) ? "Désactiver" : "Activer"}
+                    </button>
+                  ),
+                },
+              ]}
+            />
           </div>
         </div>
       </Col>

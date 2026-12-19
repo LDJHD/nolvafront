@@ -1,517 +1,187 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { adminApi } from "@/lib/api";
-import { normalizeList } from "@/lib/nolvaData";
 import { useEventTypes, getTypeLabel } from "@/lib/useCatalog";
 import { showErrorToast, showSuccessToast } from "../toast-popup/Toastify";
-import { Form } from "react-bootstrap";
-import Link from "next/link";
 import { toBooleanFlag } from "@/lib/providerDisplay";
+import { AskDialog, DataTable, RowMenu, fetchAll } from "../dashkit/table";
 
-type Sub = "validation" | "all";
+const STATUS: Record<string, string> = { upcoming: "À venir", ongoing: "En cours", completed: "Terminé", cancelled: "Annulé" };
+const when = (ev: any) => ev.eventDate || ev.event_date || "";
+const day = (v: string) => (v ? new Date(v).toLocaleDateString("fr-FR") : "—");
+const isOk = (ev: any) => toBooleanFlag(ev.isApproved ?? ev.is_approved);
+const isTop = (ev: any) => toBooleanFlag(ev.isFeatured ?? ev.is_featured);
+const isOpen = (ev: any) => toBooleanFlag(ev.isPublic ?? ev.is_public ?? true);
+const organizer = (o: any) => `${o?.firstName || o?.first_name || ""} ${o?.lastName || o?.last_name || ""}`.trim() || o?.email || "—";
 
-const AdminDirectoryEvents = () => {
+type Ask = { kind: "reject" | "hide" | "cancel"; ev: any };
+
+const AdminDirectoryEvents = ({ onChange }: { onChange?: () => void }) => {
   const { types: eventTypes } = useEventTypes();
-  const [sub, setSub] = useState<Sub>("validation");
-  const [pending, setPending] = useState<any[]>([]);
-  const [loadingPending, setLoadingPending] = useState(false);
-
-  const [search, setSearch] = useState("");
-  const [eventType, setEventType] = useState("");
-  const [status, setStatus] = useState("");
-  const [approved, setApproved] = useState("");
-  const [page, setPage] = useState(1);
-  const [rows, setRows] = useState<any[]>([]);
-  const [meta, setMeta] = useState<any>(null);
-  const [loadingAll, setLoadingAll] = useState(false);
-  const [rejectTarget, setRejectTarget] = useState<any | null>(null);
-  const [rejectNote, setRejectNote] = useState("");
-  const [rejecting, setRejecting] = useState(false);
+  const [sub, setSub] = useState<"validation" | "all">("validation");
+  const [pending, setPending] = useState<any[] | null>(null);
+  const [rows, setRows] = useState<any[] | null>(null);
+  const [total, setTotal] = useState(0);
+  const [error, setError] = useState("");
+  const [ask, setAsk] = useState<Ask | null>(null);
   const [detailTarget, setDetailTarget] = useState<any | null>(null);
 
-  const loadPending = useCallback(async () => {
-    setLoadingPending(true);
-    try {
-      const res = await adminApi.pendingEvents();
-      setPending(res.data || []);
-    } catch {
-      setPending([]);
-    } finally {
-      setLoadingPending(false);
-    }
+  const load = useCallback(async () => {
+    const [p, a] = await Promise.allSettled([adminApi.pendingEvents(), fetchAll(adminApi.listManageEvents, { limit: 100 })]);
+    if (p.status === "fulfilled") setPending(p.value.data || []);
+    else setPending((old) => old || []);
+    if (a.status === "fulfilled") {
+      setRows(a.value.rows);
+      setTotal(a.value.total);
+    } else setRows((old) => old || []);
+    setError(p.status === "rejected" || a.status === "rejected" ? "Une partie de la liste n’a pas pu être chargée. Réessayez avec « Actualiser »." : "");
   }, []);
+  useEffect(() => {
+    void load();
+  }, [load]);
 
-  const loadAll = useCallback(
-    async (pageOverride?: number) => {
-      const p = pageOverride ?? page;
-      setLoadingAll(true);
-      try {
-        const res = await adminApi.listManageEvents({
-          page: p,
-          limit: 100,
-          search: search.trim() || undefined,
-          event_type: eventType || undefined,
-          status: status || undefined,
-          approved: approved || undefined,
-        });
-        setRows(normalizeList(res.data));
-        setMeta((res.data as any)?.meta || null);
-        if (pageOverride !== undefined) setPage(pageOverride);
-      } catch {
-        setRows([]);
-        setMeta(null);
-      } finally {
-        setLoadingAll(false);
-      }
-    },
-    [page, search, eventType, status, approved]
+  const run = async (fn: () => Promise<unknown>, done: string) => {
+    try {
+      await fn();
+      showSuccessToast(done);
+      await load();
+      onChange?.();
+      return true;
+    } catch (e: any) {
+      showErrorToast(e.response?.data?.message || "L’action n’a pas abouti.");
+      return false;
+    }
+  };
+  const approve = (ev: any) => run(() => adminApi.approveEvent(ev.id), "Événement validé");
+
+  const type = (ev: any) => {
+    const slug = ev.eventType || ev.event_type;
+    return slug ? getTypeLabel(eventTypes, slug) : "—";
+  };
+  const base = [
+    { key: "title", label: "Événement", value: (ev: any) => ev.title, render: (ev: any) => <strong>{ev.title}</strong> },
+    { key: "type", label: "Type", value: type },
+    { key: "org", label: "Organisateur", value: (ev: any) => organizer(ev.organizer) },
+    { key: "date", label: "Date", value: when, text: (ev: any) => day(when(ev)) },
+    { key: "city", label: "Ville", value: (ev: any) => ev.city || "", render: (ev: any) => ev.city || "—" },
+  ];
+  const refresh = (
+    <button type="button" className="dk-btn" onClick={load}>
+      <i className="fi fi-rr-refresh" aria-hidden="true" /> Actualiser
+    </button>
   );
-
-  useEffect(() => {
-    loadPending();
-  }, [loadPending]);
-
-  useEffect(() => {
-    if (sub === "all") void loadAll();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sub, page]);
-
-  const orgName = (org: any) =>
-    org
-      ? `${org.firstName || org.first_name || ""} ${org.lastName || org.last_name || ""}`.trim() ||
-        org.email ||
-        "—"
-      : "—";
+  const typeFilter = { key: "type", label: "Tous les types", options: eventTypes.map((t) => [t.slug, t.label] as [string, string]), value: (ev: any) => ev.eventType || ev.event_type };
 
   return (
     <div>
-      <div className="btn-group mb-3" role="group">
-        <button
-          type="button"
-          className={`btn btn-sm ${sub === "validation" ? "btn-danger" : "btn-outline-secondary"}`}
-          onClick={() => setSub("validation")}
-        >
-          À valider {pending.length > 0 ? `(${pending.length})` : ""}
-        </button>
-        <button
-          type="button"
-          className={`btn btn-sm ${sub === "all" ? "btn-danger" : "btn-outline-secondary"}`}
-          onClick={() => setSub("all")}
-        >
-          Tous les événements
-        </button>
+      <div className="dk-period">
+        <div className="dk-seg" role="group" aria-label="Liste affichée">
+          <button type="button" aria-pressed={sub === "validation"} onClick={() => setSub("validation")}>
+            À valider{pending?.length ? ` (${pending.length})` : ""}
+          </button>
+          <button type="button" aria-pressed={sub === "all"} onClick={() => setSub("all")}>
+            Tous les événements
+          </button>
+        </div>
       </div>
 
-      {sub === "validation" && (
-        <div className="gi-vendor-dashboard-card mb-4">
-          <div className="gi-vendor-card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
-            <h5 className="mb-0">Validation</h5>
-            <button type="button" className="gi-btn-2 btn-sm" onClick={loadPending}>
-              Actualiser
-            </button>
-          </div>
-          <div className="gi-vendor-card-body table-responsive">
-            {loadingPending ? (
-              <p>Chargement...</p>
-            ) : (
-              <table className="table gi-vender-table">
-                <thead>
-                  <tr>
-                    <th>Titre</th>
-                    <th>Type</th>
-                    <th>Organisateur</th>
-                    <th>Date</th>
-                    <th>Ville</th>
-                    <th>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {pending.length === 0 ? (
-                    <tr>
-                      <td colSpan={6}>Aucun événement en attente</td>
-                    </tr>
-                  ) : (
-                    pending.map((ev: any) => {
-                      const dateStr = ev.eventDate || ev.event_date;
-                      const slug = ev.eventType || ev.event_type;
-                      return (
-                        <tr key={ev.id}>
-                          <td>
-                            <strong>{ev.title}</strong>
-                          </td>
-                          <td>{slug ? getTypeLabel(eventTypes, slug) : "—"}</td>
-                          <td>{orgName(ev.organizer)}</td>
-                          <td>{dateStr ? new Date(dateStr).toLocaleString("fr-FR") : "—"}</td>
-                          <td>{ev.city || "—"}</td>
-                          <td className="text-nowrap">
-                            <button
-                              type="button"
-                              className="btn btn-sm btn-outline-dark me-1"
-                              onClick={() => setDetailTarget(ev)}
-                            >
-                              Voir détails
-                            </button>
-                            <button
-                              type="button"
-                              className="btn btn-sm btn-success me-1"
-                              onClick={async () => {
-                                try {
-                                  await adminApi.approveEvent(ev.id);
-                                  showSuccessToast("Événement validé");
-                                  loadPending();
-                                  loadAll();
-                                } catch (e: any) {
-                                  showErrorToast(e.response?.data?.message || "Erreur");
-                                }
-                              }}
-                            >
-                              Valider
-                            </button>
-                            <button
-                              type="button"
-                              className="btn btn-sm btn-outline-danger"
-                              onClick={() => {
-                                setRejectTarget(ev);
-                                setRejectNote("");
-                              }}
-                            >
-                              Refuser
-                            </button>
-                          </td>
-                        </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
-            )}
-          </div>
-        </div>
-      )}
-
-      {rejectTarget && (
-        <div
-          className="modal d-block"
-          style={{ background: "rgba(0,0,0,0.45)" }}
-          role="dialog"
-        >
-          <div className="modal-dialog">
-            <div className="modal-content">
-              <div className="modal-header">
-                <h5 className="modal-title">Refuser l&apos;événement</h5>
-                <button
-                  type="button"
-                  className="btn-close"
-                  onClick={() => setRejectTarget(null)}
-                />
-              </div>
-              <Form
-                onSubmit={async (e) => {
-                  e.preventDefault();
-                  if (rejectNote.trim().length < 5) {
-                    showErrorToast("Indiquez un motif d'au moins 5 caractères");
-                    return;
-                  }
-                  setRejecting(true);
-                  try {
-                    await adminApi.rejectEvent(rejectTarget.id, { note: rejectNote.trim() });
-                    showSuccessToast("Événement refusé — organisateur notifié");
-                    setRejectTarget(null);
-                    loadPending();
-                    loadAll();
-                  } catch (err: any) {
-                    showErrorToast(err.response?.data?.message || "Erreur");
-                  } finally {
-                    setRejecting(false);
-                  }
-                }}
-              >
-                <div className="modal-body">
-                  <p className="mb-2">
-                    <strong>{rejectTarget.title}</strong>
-                  </p>
-                  <Form.Label>Motif du refus *</Form.Label>
-                  <Form.Control
-                    as="textarea"
-                    rows={4}
-                    value={rejectNote}
-                    onChange={(e) => setRejectNote(e.target.value)}
-                    placeholder="Expliquez pourquoi l'événement est refusé (envoyé à l'organisateur)"
-                    required
-                    minLength={5}
+      {sub === "validation" ? (
+        <DataTable
+          key="validation"
+          name="nolva-evenements-a-valider"
+          rows={pending}
+          error={error}
+          empty={<p>Aucun événement en attente de validation.</p>}
+          actions={refresh}
+          filters={[typeFilter]}
+          columns={[
+            ...base,
+            {
+              key: "actions",
+              label: "",
+              render: (ev: any) => (
+                <div className="dk-row-actions">
+                  <button type="button" className="dk-btn is-main" onClick={() => approve(ev)}>
+                    Valider
+                  </button>
+                  <button type="button" className="dk-btn" onClick={() => setDetailTarget(ev)}>
+                    Examiner
+                  </button>
+                  <button type="button" className="dk-btn is-danger" onClick={() => setAsk({ kind: "reject", ev })}>
+                    Refuser
+                  </button>
+                </div>
+              ),
+            },
+          ]}
+        />
+      ) : (
+        <DataTable
+          key="all"
+          name="nolva-evenements"
+          rows={rows}
+          total={total}
+          error={error}
+          empty={<p>Aucun événement créé.</p>}
+          actions={refresh}
+          filters={[
+            typeFilter,
+            { key: "status", label: "Tous les statuts", options: Object.entries(STATUS), value: (ev: any) => ev.status },
+            { key: "ok", label: "Validés ou non", options: [["1", "Validés"], ["0", "Non validés"]], value: (ev: any) => (isOk(ev) ? "1" : "0") },
+          ]}
+          columns={[
+            ...base,
+            { key: "ok", label: "Validation", value: (ev: any) => (isOk(ev) ? "Validé" : "Non validé"), render: (ev: any) => <span className={`dk-tag is-${isOk(ev) ? "confirmed" : "pending"}`}>{isOk(ev) ? "Validé" : "Non validé"}</span> },
+            { key: "status", label: "Statut", value: (ev: any) => STATUS[ev.status] || ev.status, render: (ev: any) => <span className={`dk-tag is-${ev.status}`}>{STATUS[ev.status] || ev.status}</span> },
+            { key: "top", label: "En avant", value: (ev: any) => (isTop(ev) ? "Oui" : "Non") },
+            {
+              key: "actions",
+              label: "",
+              render: (ev: any) => (
+                <div className="dk-row-actions">
+                  <button type="button" className="dk-btn" onClick={() => setDetailTarget(ev)}>
+                    Détails
+                  </button>
+                  <RowMenu
+                    label={`Actions sur ${ev.title}`}
+                    items={[
+                      isOk(ev) && { label: "Voir la page publique", icon: "fi-rr-eye", href: `/evenements/${ev.id}` },
+                      !isOk(ev) && ev.status !== "cancelled" && { label: "Valider", icon: "fi-rr-check", onClick: () => approve(ev) },
+                      !isOk(ev) && ev.status !== "cancelled" && { label: "Refuser", icon: "fi-rr-cross-small", danger: true, onClick: () => setAsk({ kind: "reject", ev }) },
+                      isOk(ev) && {
+                        label: isTop(ev) ? "Retirer de la mise en avant" : "Mettre en avant",
+                        icon: "fi-rr-star",
+                        onClick: () => run(() => adminApi.updateManageEvent(ev.id, { is_featured: !isTop(ev), featured_order: isTop(ev) ? 0 : 100 }), isTop(ev) ? "Mise en avant retirée" : "Événement mis en avant"),
+                      },
+                      isOk(ev) && isOpen(ev) && { label: "Masquer du public", icon: "fi-rr-eye-crossed", onClick: () => setAsk({ kind: "hide", ev }) },
+                      ev.status !== "cancelled" && { label: "Annuler l’événement", icon: "fi-rr-ban", danger: true, onClick: () => setAsk({ kind: "cancel", ev }) },
+                    ]}
                   />
                 </div>
-                <div className="modal-footer">
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    onClick={() => setRejectTarget(null)}
-                  >
-                    Annuler
-                  </button>
-                  <button type="submit" className="btn btn-danger" disabled={rejecting}>
-                    {rejecting ? "Envoi..." : "Confirmer le refus"}
-                  </button>
-                </div>
-              </Form>
-            </div>
-          </div>
-        </div>
+              ),
+            },
+          ]}
+        />
       )}
 
-      {sub === "all" && (
-        <div className="gi-vendor-dashboard-card">
-          <div className="gi-vendor-card-header">
-            <h5 className="mb-0">Recherche et filtres</h5>
-          </div>
-          <div className="gi-vendor-card-body">
-            <div className="row g-2 align-items-end mb-3">
-              <div className="col-md-3">
-                <Form.Label className="small mb-0">Recherche</Form.Label>
-                <Form.Control
-                  size="sm"
-                  placeholder="Titre, ville, lieu…"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                />
-              </div>
-              <div className="col-md-2">
-                <Form.Label className="small mb-0">Type</Form.Label>
-                <Form.Select size="sm" value={eventType} onChange={(e) => setEventType(e.target.value)}>
-                  <option value="">Tous</option>
-                  {eventTypes.map((t) => (
-                    <option key={t.slug} value={t.slug}>
-                      {t.label}
-                    </option>
-                  ))}
-                </Form.Select>
-              </div>
-              <div className="col-md-2">
-                <Form.Label className="small mb-0">Statut</Form.Label>
-                <Form.Select size="sm" value={status} onChange={(e) => setStatus(e.target.value)}>
-                  <option value="">Tous</option>
-                  <option value="upcoming">À venir</option>
-                  <option value="ongoing">En cours</option>
-                  <option value="completed">Terminé</option>
-                  <option value="cancelled">Annulé</option>
-                </Form.Select>
-              </div>
-              <div className="col-md-2">
-                <Form.Label className="small mb-0">Publication</Form.Label>
-                <Form.Select size="sm" value={approved} onChange={(e) => setApproved(e.target.value)}>
-                  <option value="">Tous</option>
-                  <option value="true">Validés</option>
-                  <option value="false">Non validés</option>
-                </Form.Select>
-              </div>
-              <div className="col-md-3 d-flex gap-2">
-                <button
-                  type="button"
-                  className="gi-btn-1 btn-sm"
-                  onClick={() => {
-                    void loadAll(1);
-                  }}
-                >
-                  Filtrer
-                </button>
-                <button
-                  type="button"
-                  className="gi-btn-2 btn-sm"
-                  onClick={() => {
-                    setSearch("");
-                    setEventType("");
-                    setStatus("");
-                    setApproved("");
-                    setPage(1);
-                  }}
-                >
-                  Réinitialiser
-                </button>
-              </div>
-            </div>
-
-            <div className="table-responsive">
-              {loadingAll ? (
-                <p>Chargement...</p>
-              ) : (
-                <table className="table gi-vender-table">
-                  <thead>
-                    <tr>
-                      <th>ID</th>
-                      <th>Titre</th>
-                      <th>Type</th>
-                      <th>Validé</th>
-                      <th>Statut</th>
-                      <th>Avant</th>
-                      <th>Date</th>
-                      <th>Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {rows.length === 0 ? (
-                      <tr>
-                        <td colSpan={8}>Aucun résultat</td>
-                      </tr>
-                    ) : (
-                      rows.map((ev: any) => {
-                        const dateStr = ev.eventDate || ev.event_date;
-                        const slug = ev.eventType || ev.event_type;
-                        const ok = toBooleanFlag(ev.isApproved ?? ev.is_approved);
-                        const featured = toBooleanFlag(ev.isFeatured ?? ev.is_featured);
-                        return (
-                          <tr key={ev.id}>
-                            <td>{ev.id}</td>
-                            <td>
-                              <strong>{ev.title}</strong>
-                              {ok && (
-                                <div>
-                                  <Link href={`/evenements/${ev.id}`} className="small">
-                                    Voir page publique
-                                  </Link>
-                                </div>
-                              )}
-                            </td>
-                            <td>{slug ? getTypeLabel(eventTypes, slug) : "—"}</td>
-                            <td>{ok ? "Oui" : "Non"}</td>
-                            <td>{ev.status}</td>
-                            <td>{featured ? "Oui" : "Non"}</td>
-                            <td>{dateStr ? new Date(dateStr).toLocaleDateString("fr-FR") : "—"}</td>
-                            <td className="text-nowrap">
-                              <button
-                                type="button"
-                                className="btn btn-sm btn-outline-dark me-1"
-                                onClick={() => setDetailTarget(ev)}
-                              >
-                                Voir détails
-                              </button>
-                              {!ok && ev.status !== "cancelled" && (
-                                <>
-                                  <button
-                                    type="button"
-                                    className="btn btn-sm btn-success me-1"
-                                    onClick={async () => {
-                                      try {
-                                        await adminApi.approveEvent(ev.id);
-                                        showSuccessToast("Validé");
-                                        loadAll();
-                                        loadPending();
-                                      } catch (e: any) {
-                                        showErrorToast(e.response?.data?.message || "Erreur");
-                                      }
-                                    }}
-                                  >
-                                    Valider
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="btn btn-sm btn-outline-danger me-1"
-                                    onClick={async () => {
-                                      const note = window.prompt("Refus ?") || "";
-                                      try {
-                                        await adminApi.rejectEvent(ev.id, { note });
-                                        showSuccessToast("Refusé");
-                                        loadAll();
-                                        loadPending();
-                                      } catch (e: any) {
-                                        showErrorToast(e.response?.data?.message || "Erreur");
-                                      }
-                                    }}
-                                  >
-                                    Refuser
-                                  </button>
-                                </>
-                              )}
-                              {ok && (
-                                <button
-                                  type="button"
-                                  className="btn btn-sm btn-outline-warning me-1"
-                                  onClick={async () => {
-                                    if (!window.confirm("Masquer de la liste publique ?")) return;
-                                    try {
-                                      await adminApi.updateManageEvent(ev.id, { is_public: false });
-                                      showSuccessToast("Événement masqué du public");
-                                      loadAll();
-                                    } catch (e: any) {
-                                      showErrorToast(e.response?.data?.message || "Erreur");
-                                    }
-                                  }}
-                                >
-                                  Masquer
-                                </button>
-                              )}
-                              {ok && (
-                                <button
-                                  type="button"
-                                  className={`btn btn-sm ${featured ? "btn-outline-secondary" : "btn-outline-danger"} me-1`}
-                                  onClick={async () => {
-                                    try {
-                                      await adminApi.updateManageEvent(ev.id, {
-                                        is_featured: !featured,
-                                        featured_order: featured ? 0 : 100,
-                                      });
-                                      showSuccessToast(featured ? "Mise en avant retiree" : "Evenement mis en avant");
-                                      loadAll();
-                                    } catch (e: any) {
-                                      showErrorToast(e.response?.data?.message || "Erreur");
-                                    }
-                                  }}
-                                >
-                                  {featured ? "Retirer avant" : "Mettre avant"}
-                                </button>
-                              )}
-                              <button
-                                type="button"
-                                className="btn btn-sm btn-outline-secondary"
-                                onClick={async () => {
-                                  if (!window.confirm("Marquer comme annulé ?")) return;
-                                  try {
-                                    await adminApi.updateManageEvent(ev.id, { status: "cancelled" });
-                                    showSuccessToast("Statut mis à jour");
-                                    loadAll();
-                                    loadPending();
-                                  } catch (e: any) {
-                                    showErrorToast(e.response?.data?.message || "Erreur");
-                                  }
-                                }}
-                              >
-                                Annuler
-                              </button>
-                            </td>
-                          </tr>
-                        );
-                      })
-                    )}
-                  </tbody>
-                </table>
-              )}
-            </div>
-            {meta && meta.last_page > 1 && (
-              <div className="d-flex justify-content-between align-items-center mt-2">
-                <span className="small text-muted">
-                  Page {meta.current_page} / {meta.last_page}
-                </span>
-                <div className="btn-group btn-group-sm">
-                  <button
-                    type="button"
-                    className="btn btn-outline-secondary"
-                    disabled={page <= 1}
-                    onClick={() => void loadAll(page - 1)}
-                  >
-                    Précédent
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-outline-secondary"
-                    disabled={page >= (meta.last_page || 1)}
-                    onClick={() => void loadAll(page + 1)}
-                  >
-                    Suivant
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
+      {ask?.kind === "reject" && (
+        <AskDialog
+          title="Refuser l’événement"
+          text={ask.ev.title}
+          label="Motif du refus, envoyé à l’organisateur"
+          type="textarea"
+          confirm="Confirmer le refus"
+          danger
+          check={(v) => (v.trim().length < 5 ? "Indiquez un motif d’au moins 5 caractères." : "")}
+          onConfirm={(v) => run(() => adminApi.rejectEvent(ask.ev.id, { note: v.trim() }), "Événement refusé, organisateur prévenu")}
+          onClose={() => setAsk(null)}
+        />
+      )}
+      {ask?.kind === "hide" && (
+        <AskDialog title="Masquer l’événement ?" text={`« ${ask.ev.title} » n’apparaîtra plus sur le site.`} confirm="Masquer" onConfirm={() => run(() => adminApi.updateManageEvent(ask.ev.id, { is_public: false }), "Événement masqué")} onClose={() => setAsk(null)} />
+      )}
+      {ask?.kind === "cancel" && (
+        <AskDialog title="Annuler l’événement ?" text={`« ${ask.ev.title} » sera marqué comme annulé.`} confirm="Annuler l’événement" danger onConfirm={() => run(() => adminApi.updateManageEvent(ask.ev.id, { status: "cancelled" }), "Événement annulé")} onClose={() => setAsk(null)} />
       )}
 
       {detailTarget && (
@@ -616,7 +286,7 @@ const EventDetailPreview = ({ event, eventTypes }: { event: any; eventTypes: any
                 fontSize: 48,
               }}
             >
-              <i className="fi fi-rr-calendar-star"></i>
+              <i className="fi fi-rr-calendar"></i>
             </div>
           )}
           <div className="d-flex flex-wrap gap-2 mt-3">

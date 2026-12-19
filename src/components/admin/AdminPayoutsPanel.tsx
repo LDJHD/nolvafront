@@ -8,9 +8,29 @@ import {
   payoutMethodLabel,
   payoutNeedsPhone,
 } from "@/lib/payoutMethods";
+import { DataTable } from "../dashkit/table";
 import { showErrorToast, showSuccessToast } from "../toast-popup/Toastify";
 
 const formatMoney = (n: number) => Number(n || 0).toLocaleString("fr-FR") + " FCFA";
+
+const providerName = (t: any) => t.reservation?.provider?.businessName || t.reservation?.provider?.business_name || "—";
+const net = (t: any) => Number(t.net_amount ?? t.netAmount ?? 0);
+const releasedAt = (t: any) => t.released_at || t.releasedAt || "";
+const day = (v?: string) => (v ? new Date(v).toLocaleDateString("fr-FR") : "—");
+const mode = (t: any) => {
+  const m = t.payout_method ?? t.payoutMethod;
+  return m ? payoutMethodLabel(m) : "—";
+};
+const ACTIONS: Record<string, string> = {
+  payout_executed: "Reversement effectué",
+  transaction_frozen: "Paiement gelé",
+  dispute_resolved: "Litige résolu",
+  client_refund_executed: "Client remboursé",
+  refund_confirmation_requested: "Confirmation demandée à l’organisateur",
+  dispute_recollect_client: "Nouveau paiement demandé au client",
+  dispute_repayout_provider: "Prestataire payé après litige",
+  event_rejected: "Événement refusé",
+};
 
 const AdminPayoutsPanel = () => {
   const [pending, setPending] = useState<any[]>([]);
@@ -135,139 +155,54 @@ const AdminPayoutsPanel = () => {
   return (
     <div className="row g-4">
       <div className="col-lg-7">
-        <div className="gi-vendor-dashboard-card mb-4">
-          <div className="gi-vendor-card-header">
-            <h5 className="mb-0">Paiements en attente de reversement</h5>
-          </div>
-          <div className="gi-vendor-card-body table-responsive">
-            <table className="table gi-vender-table">
-              <thead>
-                <tr>
-                  <th>Réf.</th>
-                  <th>Prestataire</th>
-                  <th>Brut</th>
-                  <th>Commission</th>
-                  <th>Net</th>
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody>
-                {pending.length === 0 ? (
-                  <tr>
-                    <td colSpan={6}>Aucun paiement en séquestre à reverser</td>
-                  </tr>
-                ) : (
-                  pending.map((t: any) => {
-                    const p = t.reservation?.provider;
-                    return (
-                      <tr key={t.id} className={selected?.id === t.id ? "table-active" : ""}>
-                        <td>{t.reference}</td>
-                        <td>{p?.businessName || p?.business_name || "—"}</td>
-                        <td>{formatMoney(t.amount)}</td>
-                        <td>{formatMoney(t.commission_amount ?? t.commissionAmount)}</td>
-                        <td>{formatMoney(t.net_amount ?? t.netAmount)}</td>
-                        <td className="text-nowrap">
-                          <button
-                            type="button"
-                            className="gi-btn-1 btn-sm me-1"
-                            onClick={() => selectTransaction(t)}
-                          >
-                            Payer
-                          </button>
-                          <button
-                            type="button"
-                            className="gi-btn-2 btn-sm"
-                            onClick={() => selectTransaction(t)}
-                          >
-                            Discuter
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
+        <h2 className="dk-h2">À reverser</h2>
+        <DataTable
+          name="nolva-a-reverser"
+          rows={pending}
+          size={8}
+          empty={<p>Aucun paiement en séquestre à reverser.</p>}
+          columns={[
+            { key: "provider", label: "Prestataire", value: providerName, render: (t: any) => <strong>{providerName(t)}</strong> },
+            { key: "ref", label: "Référence", value: (t: any) => t.reference, render: (t: any) => <code>{t.reference}</code> },
+            { key: "net", label: "Net à verser", num: true, value: net, render: (t: any) => formatMoney(net(t)) },
+            {
+              key: "go",
+              label: "",
+              render: (t: any) => (
+                <button type="button" className="dk-btn is-main" aria-pressed={selected?.id === t.id} onClick={() => selectTransaction(t)}>
+                  {selected?.id === t.id ? "Sélectionné" : "Payer ou écrire"}
+                </button>
+              ),
+            },
+          ]}
+        />
 
-        <div className="gi-vendor-dashboard-card mb-4">
-          <div className="gi-vendor-card-header">
-            <h5 className="mb-0">Reversements effectués</h5>
-          </div>
-          <div className="gi-vendor-card-body table-responsive">
-            <table className="table gi-vender-table">
-              <thead>
-                <tr>
-                  <th>Réf.</th>
-                  <th>Net</th>
-                  <th>Mode</th>
-                  <th>Libéré le</th>
-                </tr>
-              </thead>
-              <tbody>
-                {released.length === 0 ? (
-                  <tr>
-                    <td colSpan={4}>Aucun reversement</td>
-                  </tr>
-                ) : (
-                  released.map((t: any) => (
-                    <tr key={t.id}>
-                      <td>{t.reference}</td>
-                      <td>{formatMoney(t.net_amount ?? t.netAmount)}</td>
-                      <td>
-                        <small>{payoutMethodLabel(t.payout_method ?? t.payoutMethod)}</small>
-                      </td>
-                      <td>
-                        {t.released_at || t.releasedAt
-                          ? new Date(t.released_at || t.releasedAt).toLocaleString("fr-FR")
-                          : "-"}
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
+        <h2 className="dk-h2">Reversements effectués</h2>
+        <DataTable
+          name="nolva-reversements"
+          rows={released}
+          size={8}
+          empty={<p>Aucun reversement effectué.</p>}
+          columns={[
+            { key: "date", label: "Libéré le", value: releasedAt, text: (t: any) => day(releasedAt(t)) },
+            { key: "ref", label: "Référence", value: (t: any) => t.reference, render: (t: any) => <code>{t.reference}</code> },
+            { key: "net", label: "Net", num: true, value: net, render: (t: any) => formatMoney(net(t)) },
+            { key: "mode", label: "Mode", value: mode },
+          ]}
+        />
 
-        <div className="gi-vendor-dashboard-card">
-          <div className="gi-vendor-card-header">
-            <h5 className="mb-0">Historique des actions admin</h5>
-          </div>
-          <div className="gi-vendor-card-body table-responsive" style={{ maxHeight: 280, overflowY: "auto" }}>
-            <table className="table gi-vender-table table-sm">
-              <thead>
-                <tr>
-                  <th>Date</th>
-                  <th>Action</th>
-                  <th>Détail</th>
-                </tr>
-              </thead>
-              <tbody>
-                {history.length === 0 ? (
-                  <tr>
-                    <td colSpan={3}>Aucun historique</td>
-                  </tr>
-                ) : (
-                  history.map((log: any) => (
-                    <tr key={log.id}>
-                      <td>
-                        <small>
-                          {new Date(log.createdAt || log.created_at).toLocaleString("fr-FR")}
-                        </small>
-                      </td>
-                      <td>{log.action_type || log.actionType}</td>
-                      <td>
-                        <small>{log.note || "—"}</small>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
+        <h2 className="dk-h2">Historique des actions</h2>
+        <DataTable
+          name="nolva-actions-admin"
+          rows={history}
+          size={8}
+          empty={<p>Aucune action enregistrée.</p>}
+          columns={[
+            { key: "date", label: "Date", value: (l: any) => l.createdAt || l.created_at || "", text: (l: any) => day(l.createdAt || l.created_at) },
+            { key: "action", label: "Action", value: (l: any) => ACTIONS[l.action_type || l.actionType] || l.action_type || l.actionType },
+            { key: "note", label: "Détail", value: (l: any) => l.note || "", render: (l: any) => l.note || "—" },
+          ]}
+        />
       </div>
 
       <div className="col-lg-5">

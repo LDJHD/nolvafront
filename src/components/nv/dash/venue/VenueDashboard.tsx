@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { type ReactNode, useCallback, useEffect, useState } from "react";
+import { type ComponentProps, type ReactNode, useCallback, useEffect, useState } from "react";
 import { apiError, frDate, myVenueApi } from "@/lib/marketplace";
 import { useRequireAuth } from "../../useRequireAuth";
+import { DashShell } from "../../../dashkit/kit";
 import { Toast } from "../fields";
 import { VenueInsights } from "../Insights";
 import VenueForm from "./VenueForm";
@@ -40,6 +41,12 @@ const ICONS: Record<string, string> = {
   parametres: "fi-rr-settings",
 };
 
+const MENU: [string, string[]][] = [
+  ["Activité", ["tableau", "demandes", "agenda", "messages"]],
+  ["Mes salles", ["etablissement", "salles", "formules", "promotions"]],
+  ["Suivi", ["statistiques", "parametres"]],
+];
+
 const STEPS: [string, string][] = [
   ["Mon établissement", "Nom, catégorie, contacts, logo"],
   ["Localisation", "Adresse, carte, accès"],
@@ -51,11 +58,9 @@ export default function VenueDashboard() {
   const ready = useRequireAuth();
   if (!ready) {
     return (
-      <div className="nv-scope nv-bg-lavender" style={{ minHeight: "60vh" }}>
-        <div className="nv-container" style={{ paddingTop: 40 }}>
-          <p className="nv-muted">Chargement…</p>
-        </div>
-      </div>
+      <Shell>
+        <p className="nv-muted">Chargement…</p>
+      </Shell>
     );
   }
   return <Dashboard />;
@@ -115,13 +120,6 @@ function Dashboard() {
       .catch((e) => setLoadErr(apiError(e)));
   }, [loadVenue, loadSpaces, loadOverview]);
 
-  useEffect(() => {
-    // Sur mobile, le menu défile horizontalement : garder l'onglet actif visible
-    const el = document.querySelector<HTMLElement>(".nv-dash-menu button.is-active");
-    const menu = el?.parentElement;
-    if (el && menu && menu.scrollWidth > menu.clientWidth) menu.scrollTo({ left: el.getBoundingClientRect().left - menu.getBoundingClientRect().left + menu.scrollLeft - 16, behavior: "smooth" });
-  }, [tab, wizard]);
-
   if (loadErr) {
     return (
       <Shell>
@@ -139,7 +137,7 @@ function Dashboard() {
 
   if (wizard) {
     return (
-      <Shell>
+      <Shell title="Installation de votre établissement" nav={[{ items: [{ key: "install", label: "Assistant", icon: "fi-rr-magic-wand" }] }]} active="install" onSelect={() => undefined}>
         <Toast msg={toast} onClose={() => setToast(null)} />
         <Wizard
           venue={venue}
@@ -160,35 +158,25 @@ function Dashboard() {
   const openRequests = overview?.indicators?.requests_new || 0;
 
   return (
-    <Shell>
-      <Toast msg={toast} onClose={() => setToast(null)} />
-      <div className="nv-dash-title">
-        <div>
-          <p className="nv-muted" style={{ margin: 0, fontSize: 13 }}>
-            Gestion de mes salles
-          </p>
-          <h1>{venue?.name}</h1>
-        </div>
-        <div className="nv-flex" style={{ gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+    <Shell
+      name={venue?.name}
+      nav={MENU.map(([title, keys]) => ({ title, items: keys.map((k) => ({ key: k, label: TABS.find((t) => t[0] === k)![1], icon: ICONS[k], badge: k === "demandes" ? openRequests : undefined })) }))}
+      active={tab}
+      onSelect={(k) => go(k)}
+      title={tab === "tableau" ? venue?.name : TABS.find((t) => t[0] === tab)![1]}
+      actions={
+        <>
           <PublishBadge status={venue?.publish_status} />
           {venue?.publish_status === "published" && (
             <a className="nv-btn nv-btn-outline nv-btn-sm" href={`/etablissements/${venue.slug}`} target="_blank" rel="noreferrer">
               Voir ma vitrine publique
             </a>
           )}
-        </div>
-      </div>
-      <div className="nv-dash">
-        <nav className="nv-dash-menu" aria-label="Menu de gestion">
-          {TABS.map(([k, label]) => (
-            <button key={k} type="button" className={tab === k ? "is-active" : ""} aria-current={tab === k ? "page" : undefined} onClick={() => go(k)}>
-              <i className={`fi ${ICONS[k]}`} aria-hidden="true" />
-              {label}
-              {k === "demandes" && openRequests > 0 && <span className="nv-count">{openRequests}</span>}
-            </button>
-          ))}
-        </nav>
-        <section aria-live="polite" style={{ minWidth: 0 }}>
+        </>
+      }
+    >
+      <Toast msg={toast} onClose={() => setToast(null)} />
+      <div aria-live="polite" style={{ minWidth: 0 }}>
           {tab === "tableau" && (
             <Overview
               overview={overview}
@@ -244,19 +232,16 @@ function Dashboard() {
           {tab === "messages" && <MessagesTab notify={notify} onOpenRequest={(id) => go("demandes", { id })} />}
           {tab === "statistiques" && <StatsTab notify={notify} />}
           {tab === "parametres" && <SettingsTab venue={venue} notify={notify} reload={reloadAll} />}
-        </section>
       </div>
     </Shell>
   );
 }
 
-function Shell({ children }: { children: ReactNode }) {
+function Shell({ children, ...rest }: { children: ReactNode } & Partial<ComponentProps<typeof DashShell>>) {
   return (
-    <div className="nv-scope nv-bg-lavender" style={{ minHeight: "70vh" }}>
-      <div className="nv-container nv-section" style={{ paddingTop: 28 }}>
-        {children}
-      </div>
-    </div>
+    <DashShell spaceKey="venue" nav={[]} active="" title="Gestion de mes salles" {...rest}>
+      {children}
+    </DashShell>
   );
 }
 

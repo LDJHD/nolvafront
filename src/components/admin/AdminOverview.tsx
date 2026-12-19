@@ -17,6 +17,7 @@ const SECTIONS: Record<string, string> = {
 };
 const DEVICES: Record<string, string> = { mobile: "Téléphone", ordinateur: "Ordinateur", tablette: "Tablette" };
 const SOURCES: Record<string, string> = { direct: "Accès direct" };
+const TX_ONE: Record<string, string> = { pending: "En attente", paid: "Payée", released: "Libérée", disputed: "En litige", refunded: "Remboursée", cancelled: "Annulée" };
 const frDay = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 
 function Live({ data }: { data: any }) {
@@ -34,9 +35,9 @@ function visitSeries(d: any) {
   ];
 }
 
-export function AdminOverview({ go }: { go: (tab: string) => void }) {
+export function AdminOverview({ go, transactions }: { go: (tab: string) => void; transactions: any[] }) {
   const { range, setRange, data: d, busy, error, reload } = useStats(statsApi.admin);
-  const { types } = useProviderTypes();
+  const { types, loading: typesLoading } = useProviderTypes();
   const trades = Object.fromEntries((types || []).map((t: any) => [t.slug, t.label]));
   return (
     <>
@@ -146,6 +147,36 @@ export function AdminOverview({ go }: { go: (tab: string) => void }) {
                 <Donut items={d.breakdowns.quotes} labels={QUOTE_LABELS} total="devis" />
               </Card>
 
+              <Card span={2} title="Dernières transactions" action={<button type="button" className="dk-link" onClick={() => go("transactions")}>Tout voir</button>}>
+                {transactions.length ? (
+                  <div className="dk-table-wrap" style={{ maxHeight: "none" }}>
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>Client</th>
+                          <th>Type</th>
+                          <th className="is-num">Montant</th>
+                          <th>Statut</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {transactions.slice(0, 6).map((t) => (
+                          <tr key={t.id}>
+                            <td>{`${t.user?.firstName || ""} ${t.user?.lastName || ""}`.trim() || "—"}</td>
+                            <td>{t.type === "ticket_purchase" ? "Billet" : "Prestation"}</td>
+                            <td className="is-num">{money(Number(t.amount || 0))}</td>
+                            <td>
+                              <span className={`dk-tag is-${t.status}`}>{TX_ONE[t.status] || t.status}</span>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <p className="dk-empty">Aucune transaction pour le moment.</p>
+                )}
+              </Card>
               <Card title="Événements les plus vus" sub="Vues de la fiche sur la période">
                 {d.top_events.length ? (
                   <ul className="dk-list">
@@ -164,9 +195,9 @@ export function AdminOverview({ go }: { go: (tab: string) => void }) {
                 )}
               </Card>
               <Card title="Prestataires par métier" sub="Profils actifs">
-                <Bars items={d.breakdowns.trades} labels={trades} />
+                {typesLoading ? <div className="dk-skeleton" /> : <Bars items={d.breakdowns.trades} labels={trades} />}
               </Card>
-              <Card title="La plateforme aujourd’hui">
+              <Card span={2} title="La plateforme aujourd’hui">
                 <ul className="dk-list">
                   {(
                     [

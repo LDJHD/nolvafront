@@ -105,8 +105,7 @@ const NotificationsPage = () => {
         <div className="gi-vendor-dashboard-card">
           <div className="gi-vendor-card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
             <div>
-              <h5 className="mb-0">Notifications</h5>
-              <small className="text-muted">{unread} non lue(s)</small>
+              <h5 className="mb-0">{unread ? `${unread} non lue${unread > 1 ? "s" : ""}` : "Tout est lu"}</h5>
             </div>
             <button type="button" className="gi-btn-2 btn-sm" onClick={markAllRead} disabled={unread === 0}>
               Tout marquer comme lu

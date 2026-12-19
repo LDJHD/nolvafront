@@ -30,10 +30,8 @@ export default function MyRequests() {
   const items: any[] = (data?.data || []).filter((i: any) => !kind || i.kind === kind);
 
   return (
-    <main className="nv-scope nv-bg-lavender" style={{ minHeight: "70vh" }}>
-      <div className="nv-container" style={{ paddingTop: 28, paddingBottom: 56, maxWidth: 960 }}>
-        <h1 style={{ fontSize: 30, fontWeight: 800 }}>Mes demandes</h1>
-        <p className="nv-muted">Vos demandes de salles, de location de matériel et de devis auprès des prestataires.</p>
+    <div>
+      <div>
         <div className="nv-chips" style={{ margin: "14px 0 18px" }}>
           {FILTERS.map(([k, l]) => (
             <button key={k} type="button" className="nv-chip" aria-pressed={kind === k} onClick={() => setKind(k)}>
@@ -68,7 +66,7 @@ export default function MyRequests() {
                     </p>
                   </div>
                   <div className="nv-flex">
-                    <span className={`nv-badge ${BADGE[i.simple] || ""}`}>{i.simple}</span>
+                    <span className={`nv-badge ${BADGE[i.simple?.label ?? i.simple] || ""}`}>{i.simple?.label ?? i.simple}</span>
                     <Link href={i.link} className="nv-btn nv-btn-violet nv-btn-sm">
                       Voir le suivi
                     </Link>
@@ -79,6 +77,6 @@ export default function MyRequests() {
           </ul>
         )}
       </div>
-    </main>
+    </div>
   );
 }

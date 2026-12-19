@@ -526,7 +526,7 @@ const ProviderProfileForm = () => {
         </div>
 
         <div className="gi-vendor-dashboard-card mb-4 p-4">
-          <h5 className="mb-3">Heures d&apos;ouverture et disponibilites</h5>
+          <h5 className="mb-3">Heures d&apos;ouverture et disponibilités</h5>
           <div className="row g-3">
             {form.weekly_schedule.map((item) => (
               <div key={item.day} className="col-md-6">

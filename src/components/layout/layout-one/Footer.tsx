@@ -31,7 +31,7 @@ function Footer() {
                     <div className="gi-footer-widget gi-footer-company">
                       <img
                         src={
-                          "/assets/img/logo/nolva-logo.png"
+                          "/assets/img/logo/nolva-logo-blanc.png"
                         }
                         className="gi-footer-logo"
                         alt="NOLVA"

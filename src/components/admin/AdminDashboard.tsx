@@ -16,6 +16,7 @@ import { showErrorToast, showSuccessToast } from "../toast-popup/Toastify";
 import { Col, Form, Row } from "react-bootstrap";
 import { AdminOverview, AdminTraffic } from "./AdminOverview";
 import { DashShell, type NavGroup, useTab } from "../dashkit/kit";
+import { AskDialog, DataTable, RowMenu, fetchAll } from "../dashkit/table";
 import { PAYOUT_METHOD_OPTIONS, payoutDestinationHint } from "@/lib/payoutMethods";
 
 type Tab =
@@ -32,7 +33,7 @@ type Tab =
   | "catalog";
 
 const TITLES: Record<Tab, [string, string]> = {
-  overview: ["Vue d’ensemble", "L’activité de NOLVA en un coup d’œil."],
+  overview: ["Tableau de bord", "L’activité de NOLVA en un coup d’œil."],
   traffic: ["Fréquentation du site", "Nombre de visites par jour, par semaine ou sur la période de votre choix."],
   transactions: ["Transactions", "Tous les paiements passés sur la plateforme."],
   disputes: ["Litiges", "Paiements contestés à arbitrer."],
@@ -54,6 +55,9 @@ const statusLabels: Record<string, string> = {
   cancelled: "Annulé",
 };
 
+const fullName = (u: any) => `${u?.firstName || u?.first_name || ""} ${u?.lastName || u?.last_name || ""}`.trim() || "—";
+const dayOf = (v?: string | null) => (v ? new Date(v).toLocaleDateString("fr-FR") : "");
+
 const AdminDashboard = () => {
   const user = useSelector((state: RootState) => state.auth.user);
   const isAuthenticated = useSelector((state: RootState) => state.auth.isAuthenticated);
@@ -62,9 +66,8 @@ const AdminDashboard = () => {
   const [todo, setTodo] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [transactions, setTransactions] = useState<any[]>([]);
-  const [payouts, setPayouts] = useState<any[]>([]);
+  const [txTotal, setTxTotal] = useState(0);
   const [commissions, setCommissions] = useState<any[]>([]);
-  const [statusFilter, setStatusFilter] = useState("");
   const [resolveRef, setResolveRef] = useState("");
   const [resolveAction, setResolveAction] = useState<"release" | "refund" | "split">("release");
   const [resolveNote, setResolveNote] = useState("");
@@ -76,10 +79,8 @@ const AdminDashboard = () => {
     rate: 12,
   });
   const [editingCommission, setEditingCommission] = useState<any | null>(null);
-  const [editRate, setEditRate] = useState(0);
+  const [deletingCommission, setDeletingCommission] = useState<any | null>(null);
   const [freezeRef, setFreezeRef] = useState<string | null>(null);
-  const [freezeNote, setFreezeNote] = useState("");
-  const [freezing, setFreezing] = useState(false);
   const [repayMode, setRepayMode] = useState<"collect_client" | "payout_provider">("payout_provider");
   const [repayAmount, setRepayAmount] = useState("");
   const [repayMethod, setRepayMethod] = useState("bj_mtn");
@@ -95,26 +96,21 @@ const AdminDashboard = () => {
     setLoading(true);
     const day = new Date().toISOString().slice(0, 10);
     try {
-      const [txRes, commRes, payRes, todoRes] = await Promise.allSettled([
-        adminApi.transactions({ status: statusFilter || undefined, limit: 100 }),
+      const [txRes, commRes, todoRes] = await Promise.allSettled([
+        fetchAll(adminApi.transactions, { limit: 100 }),
         adminApi.listCommissions(),
-        adminApi.payouts({ limit: 100 }),
         statsApi.admin({ from: day, to: day }),
       ]);
       if (txRes.status === "fulfilled") {
-        const d = txRes.value.data;
-        setTransactions(d?.data || d || []);
+        setTransactions(txRes.value.rows);
+        setTxTotal(txRes.value.total);
       }
       if (commRes.status === "fulfilled") setCommissions(commRes.value.data || []);
-      if (payRes.status === "fulfilled") {
-        const d = payRes.value.data;
-        setPayouts(d?.data || d || []);
-      }
       if (todoRes.status === "fulfilled") setTodo(todoRes.value.data.todo);
     } finally {
       setLoading(false);
     }
-  }, [statusFilter]);
+  }, []);
 
   useEffect(() => {
     if (isAuthenticated && user?.role === "admin") {
@@ -134,26 +130,6 @@ const AdminDashboard = () => {
   const disputed = transactions.filter((t) => t.status === "disputed");
   const selectedDispute = disputed.find((t) => t.reference === resolveRef);
   const formatMoney = (n: number) => Number(n || 0).toLocaleString("fr-FR") + " FCFA";
-
-  const submitFreeze = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!freezeRef || freezeNote.trim().length < 5) {
-      showErrorToast("Motif requis (5 caractères minimum)");
-      return;
-    }
-    setFreezing(true);
-    try {
-      await adminApi.freezeTransaction({ transaction_ref: freezeRef, note: freezeNote.trim() });
-      showSuccessToast("Paiement gelé — client et prestataire notifiés");
-      setFreezeRef(null);
-      setFreezeNote("");
-      loadData();
-    } catch (err: any) {
-      showErrorToast(err.response?.data?.message || "Erreur");
-    } finally {
-      setFreezing(false);
-    }
-  };
 
   const submitDisputeRepayment = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -189,7 +165,7 @@ const AdminDashboard = () => {
         transaction_ref: resolveRef,
         note: resolveNote || undefined,
       });
-      showSuccessToast("Organisateur notifie pour confirmation");
+      showSuccessToast("Organisateur prévenu pour confirmation");
     } catch (err: any) {
       showErrorToast(err.response?.data?.message || "Erreur");
     } finally {
@@ -209,7 +185,7 @@ const AdminDashboard = () => {
         payout_destination: refundDestination.trim(),
         note: resolveNote || undefined,
       });
-      showSuccessToast("Remboursement envoye au client");
+      showSuccessToast("Remboursement envoyé au client");
       setResolveRef("");
       setRefundAmount("");
       setRefundDestination("");
@@ -221,30 +197,15 @@ const AdminDashboard = () => {
     }
   };
 
-  const saveCommissionEdit = async () => {
-    if (!editingCommission) return;
+  const call = async (fn: () => Promise<unknown>, done: string) => {
     try {
-      await adminApi.updateCommission(editingCommission.id, { rate: editRate });
-      showSuccessToast("Taux mis à jour");
-      setEditingCommission(null);
-      loadData();
+      await fn();
+      showSuccessToast(done);
+      void loadData();
+      return true;
     } catch (err: any) {
-      showErrorToast(err.response?.data?.message || "Erreur");
-    }
-  };
-
-  const removeCommission = async (c: any) => {
-    if (c.is_default || c.isDefault) {
-      showErrorToast("Les taux par défaut (billets / prestations) se modifient, pas se suppriment.");
-      return;
-    }
-    if (!window.confirm(`Supprimer la commission « ${c.label} » ?`)) return;
-    try {
-      await adminApi.deleteCommission(c.id);
-      showSuccessToast("Commission supprimée");
-      loadData();
-    } catch (err: any) {
-      showErrorToast(err.response?.data?.message || "Erreur");
+      showErrorToast(err.response?.data?.message || "L’action n’a pas abouti.");
+      return false;
     }
   };
 
@@ -290,12 +251,12 @@ const AdminDashboard = () => {
     {
       title: "Pilotage",
       items: [
-        { key: "overview", label: "Vue d’ensemble", icon: "fi-rr-apps" },
+        { key: "overview", label: "Tableau de bord", icon: "fi-rr-apps" },
         { key: "traffic", label: "Fréquentation", icon: "fi-rr-chart-line-up" },
       ],
     },
     {
-      title: "Contenus et membres",
+      title: "Gestion",
       items: [
         { key: "events", label: "Événements", icon: "fi-rr-calendar", badge: todo?.events_pending },
         { key: "members", label: "Adhérents", icon: "fi-rr-users" },
@@ -317,166 +278,107 @@ const AdminDashboard = () => {
 
   return (
     <DashShell
-      space="Administration NOLVA"
-      name={`${user?.firstName || ""} ${user?.lastName || ""}`.trim() || "Administrateur"}
-      avatar={(user as any)?.avatar}
+      spaceKey="admin"
       nav={nav}
       active={tab}
       onSelect={go}
       title={TITLES[tab][0]}
       sub={TITLES[tab][1]}
     >
-        {tab === "overview" && <AdminOverview go={go} />}
+        {tab === "overview" && <AdminOverview go={go} transactions={transactions} />}
         {tab === "traffic" && <AdminTraffic />}
         {loading && ["transactions", "disputes", "commissions"].includes(tab) ? (
           <p className="dk-empty">Chargement…</p>
         ) : (
           <>
             {tab === "transactions" && (
-              <div className="gi-vendor-dashboard-card">
-                <div className="gi-vendor-card-header d-flex flex-wrap gap-2 align-items-center">
-                  <h5 className="mb-0">Toutes les transactions</h5>
-                  <select
-                    className="form-select form-select-sm"
-                    style={{ width: "auto" }}
-                    value={statusFilter}
-                    onChange={(e) => setStatusFilter(e.target.value)}
-                  >
-                    <option value="">Tous statuts</option>
-                    {Object.entries(statusLabels).map(([k, v]) => (
-                      <option key={k} value={k}>{v}</option>
-                    ))}
-                  </select>
-                  <button type="button" className="gi-btn-2 btn-sm" onClick={loadData}>
-                    Actualiser
+              <DataTable
+                name="nolva-transactions"
+                rows={transactions}
+                total={txTotal}
+                empty={<p>Aucune transaction pour le moment.</p>}
+                actions={
+                  <button type="button" className="dk-btn" onClick={loadData}>
+                    <i className="fi fi-rr-refresh" aria-hidden="true" /> Actualiser
                   </button>
-                </div>
-                <div className="gi-vendor-card-body table-responsive">
-                  <table className="table gi-vender-table">
-                    <thead>
-                      <tr>
-                        <th>Réf.</th>
-                        <th>Type</th>
-                        <th>Client</th>
-                        <th>Montant</th>
-                        <th>Commission</th>
-                        <th>Statut</th>
-                        <th>Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {transactions.length === 0 ? (
-                        <tr><td colSpan={7}>Aucune transaction</td></tr>
-                      ) : (
-                        transactions.map((t: any) => (
-                          <tr key={t.id}>
-                            <td style={{ fontSize: "11px" }}>{t.reference}</td>
-                            <td>{t.type === "ticket_purchase" ? "Billet" : "Prestation"}</td>
-                            <td>{t.user?.firstName} {t.user?.lastName}</td>
-                            <td>{formatMoney(t.amount)}</td>
-                            <td>{formatMoney(t.commission_amount ?? t.commissionAmount)}</td>
-                            <td>
-                              <span className="nolva-status-badge">
-                                {statusLabels[t.status] || t.status}
-                              </span>
-                            </td>
-                            <td>
-                              <div className="d-flex flex-wrap gap-1">
-                                {t.type === "provider_payment" && t.status === "paid" && (
-                                  <>
-                                    <button
-                                      type="button"
-                                      className="btn btn-sm btn-outline-success"
-                                      onClick={() => setTab("payouts")}
-                                    >
-                                      Reversement
-                                    </button>
-                                    <button
-                                      type="button"
-                                      className="btn btn-sm btn-outline-primary"
-                                      onClick={() => setTab("payouts")}
-                                    >
-                                      Message
-                                    </button>
-                                  </>
-                                )}
-                                {t.status === "paid" && (
-                                  <button
-                                    type="button"
-                                    className="btn btn-sm btn-outline-warning"
-                                    onClick={() => {
-                                      setFreezeRef(t.reference);
-                                      setFreezeNote("");
-                                    }}
-                                  >
-                                    Geler
-                                  </button>
-                                )}
-                                {t.status === "disputed" && (
-                                  <button
-                                    type="button"
-                                    className="btn btn-sm btn-outline-danger"
-                                    onClick={() => {
-                                      setResolveRef(t.reference);
-                                      setRefundAmount(String(t.amount || ""));
-                                      setTab("disputes");
-                                    }}
-                                  >
-                                    Litige
-                                  </button>
-                                )}
-                              </div>
-                            </td>
-                          </tr>
-                        ))
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
+                }
+                filters={[
+                  { key: "status", label: "Tous les statuts", options: Object.entries(statusLabels), value: (t: any) => t.status },
+                  { key: "type", label: "Tous les types", options: [["ticket_purchase", "Billets"], ["provider_payment", "Prestations"]], value: (t: any) => t.type },
+                ]}
+                columns={[
+                  { key: "date", label: "Date", value: (t: any) => t.createdAt || t.created_at || "", text: (t: any) => dayOf(t.createdAt || t.created_at) },
+                  { key: "ref", label: "Référence", value: (t: any) => t.reference, render: (t: any) => <code>{t.reference}</code> },
+                  { key: "client", label: "Client", value: (t: any) => fullName(t.user) },
+                  { key: "type", label: "Type", value: (t: any) => (t.type === "ticket_purchase" ? "Billet" : "Prestation") },
+                  { key: "amount", label: "Montant", num: true, value: (t: any) => Number(t.amount || 0), render: (t: any) => formatMoney(t.amount) },
+                  { key: "commission", label: "Commission", num: true, value: (t: any) => Number(t.commission_amount ?? t.commissionAmount ?? 0), render: (t: any) => formatMoney(t.commission_amount ?? t.commissionAmount) },
+                  { key: "status", label: "Statut", value: (t: any) => statusLabels[t.status] || t.status, render: (t: any) => <span className={`dk-tag is-${t.status}`}>{statusLabels[t.status] || t.status}</span> },
+                  {
+                    key: "actions",
+                    label: "",
+                    render: (t: any) => (
+                      <RowMenu
+                        label={`Actions sur ${t.reference}`}
+                        items={[
+                          t.type === "provider_payment" && t.status === "paid" && { label: "Faire le reversement", icon: "fi-rr-coins", onClick: () => setTab("payouts") },
+                          t.type === "provider_payment" && t.status === "paid" && { label: "Écrire au prestataire", icon: "fi-rr-comment-alt", onClick: () => setTab("payouts") },
+                          t.status === "paid" && { label: "Geler le paiement", icon: "fi-rr-lock", danger: true, onClick: () => { setFreezeRef(t.reference); } },
+                          t.status === "disputed" && { label: "Traiter le litige", icon: "fi-rr-exclamation", onClick: () => { setResolveRef(t.reference); setRefundAmount(String(t.amount || "")); setTab("disputes"); } },
+                        ]}
+                      />
+                    ),
+                  },
+                ]}
+                detail={(t: any) => ({
+                  title: formatMoney(t.amount),
+                  sub: <span className={`dk-tag is-${t.status}`}>{statusLabels[t.status] || t.status}</span>,
+                  fields: [
+                    ["Référence", <code key="r">{t.reference}</code>],
+                    ["Type", t.type === "ticket_purchase" ? "Achat de billet" : "Paiement d’une prestation"],
+                    ["Client", fullName(t.user)],
+                    ["E-mail", t.user?.email],
+                    ["Commission NOLVA", formatMoney(t.commission_amount ?? t.commissionAmount)],
+                    ["Net bénéficiaire", formatMoney(Number(t.amount || 0) - Number(t.commission_amount ?? t.commissionAmount ?? 0))],
+                    ["Créée le", dayOf(t.createdAt || t.created_at)],
+                    ["Payée le", dayOf(t.paidAt || t.paid_at)],
+                    ["Motif du litige", t.disputeReason || t.dispute_reason],
+                  ],
+                })}
+              />
             )}
 
             {tab === "disputes" && (
               <Row>
                 <Col lg={7}>
-                  <div className="gi-vendor-dashboard-card mb-4">
-                    <div className="gi-vendor-card-header"><h5>Litiges en cours</h5></div>
-                    <div className="gi-vendor-card-body table-responsive">
-                      <table className="table gi-vender-table">
-                        <thead>
-                          <tr>
-                            <th>Réf.</th>
-                            <th>Raison</th>
-                            <th>Date</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {disputed.length === 0 ? (
-                            <tr><td colSpan={3}>Aucun litige</td></tr>
-                          ) : (
-                            disputed.map((t: any) => (
-                              <tr
-                                key={t.id}
-                                style={{ cursor: "pointer" }}
-                                onClick={() => {
-                                  setResolveRef(t.reference);
-                                  setRefundAmount(String(t.amount || ""));
-                                }}
-                              >
-                                <td>{t.reference}</td>
-                                <td>{t.dispute_reason || t.disputeReason || "-"}</td>
-                                <td>
-                                  {t.disputed_at
-                                    ? new Date(t.disputed_at).toLocaleDateString("fr-FR")
-                                    : "-"}
-                                </td>
-                              </tr>
-                            ))
-                          )}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
+                  <DataTable
+                    name="nolva-litiges"
+                    rows={disputed}
+                    empty={<p>Aucun litige en cours.</p>}
+                    columns={[
+                      { key: "date", label: "Ouvert le", value: (t: any) => t.disputed_at || t.disputedAt || "", text: (t: any) => dayOf(t.disputed_at || t.disputedAt) || "—" },
+                      { key: "client", label: "Client", value: (t: any) => fullName(t.user), render: (t: any) => <strong>{fullName(t.user)}</strong> },
+                      { key: "amount", label: "Montant", num: true, value: (t: any) => Number(t.amount || 0), render: (t: any) => formatMoney(t.amount) },
+                      { key: "why", label: "Motif", value: (t: any) => t.dispute_reason || t.disputeReason || "", render: (t: any) => t.dispute_reason || t.disputeReason || "Non précisé" },
+                      {
+                        key: "go",
+                        label: "",
+                        render: (t: any) => (
+                          <button
+                            type="button"
+                            className="dk-btn is-main"
+                            aria-pressed={resolveRef === t.reference}
+                            onClick={() => {
+                              setResolveRef(t.reference);
+                              setRefundAmount(String(t.amount || ""));
+                            }}
+                          >
+                            {resolveRef === t.reference ? "Sélectionné" : "Traiter"}
+                          </button>
+                        ),
+                      },
+                    ]}
+                  />
                 </Col>
                 <Col lg={5}>
                   <div className="gi-vendor-dashboard-card">
@@ -527,8 +429,8 @@ const AdminDashboard = () => {
                         </Form.Group>
                         {selectedDispute?.type === "ticket_purchase" && (
                           <div className="alert alert-warning py-2 small mb-2">
-                            Avant remboursement, l&apos;admin peut demander confirmation a
-                            l&apos;organisateur que le client avait bien paye.
+                            Avant remboursement, l&apos;admin peut demander confirmation à
+                            l&apos;organisateur que le client avait bien payé.
                           </div>
                         )}
                         {selectedDispute?.type === "ticket_purchase" && (
@@ -540,7 +442,7 @@ const AdminDashboard = () => {
                           >
                             {contactingOrganizer
                               ? "Envoi..."
-                              : "Ecrire a l'organisateur pour confirmation"}
+                              : "Écrire à l’organisateur pour confirmation"}
                           </button>
                         )}
                         <button type="submit" className="gi-btn-1 w-100 mb-3">
@@ -550,12 +452,12 @@ const AdminDashboard = () => {
                       <hr />
                       <h6 className="fw-semibold">Remboursement client</h6>
                       <p className="small text-muted">
-                        Apres validation admin, ce bouton verifie le paiement et envoie le
+                        Après validation, ce bouton vérifie le paiement et envoie le
                         remboursement via FedaPay.
                       </p>
                       <Form onSubmit={submitClientRefund} className="mb-3">
                         <Form.Group className="mb-2">
-                          <Form.Label>Montant a rembourser (FCFA)</Form.Label>
+                          <Form.Label>Montant à rembourser (FCFA)</Form.Label>
                           <Form.Control
                             type="number"
                             min={1}
@@ -579,7 +481,7 @@ const AdminDashboard = () => {
                           </Form.Select>
                         </Form.Group>
                         <Form.Group className="mb-2">
-                          <Form.Label>Coordonnees client</Form.Label>
+                          <Form.Label>Coordonnées du client</Form.Label>
                           <Form.Control
                             value={refundDestination}
                             onChange={(e) => setRefundDestination(e.target.value)}
@@ -589,7 +491,7 @@ const AdminDashboard = () => {
                         </Form.Group>
                         <button
                           type="submit"
-                          className="btn btn-danger w-100"
+                          className="gi-btn-1 w-100"
                           disabled={refundingClient || !resolveRef}
                         >
                           {refundingClient ? "Remboursement..." : "Valider et rembourser via FedaPay"}
@@ -664,88 +566,32 @@ const AdminDashboard = () => {
             {tab === "commissions" && (
               <Row>
                 <Col lg={7}>
-                  <div className="gi-vendor-dashboard-card">
-                    <div className="gi-vendor-card-header"><h5>Taux de commission</h5></div>
-                    <div className="gi-vendor-card-body table-responsive">
-                      <table className="table gi-vender-table">
-                        <thead>
-                          <tr>
-                            <th>Libellé</th>
-                            <th>Type</th>
-                            <th>Cible</th>
-                            <th>Taux</th>
-                            <th></th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {commissions.map((c: any) => (
-                            <tr key={c.id}>
-                              <td>{c.label}</td>
-                              <td>{c.target_type || c.targetType}</td>
-                              <td>{c.target_value || c.targetValue || "Défaut"}</td>
-                              <td>
-                                {editingCommission?.id === c.id ? (
-                                  <Form.Control
-                                    type="number"
-                                    min={0}
-                                    max={100}
-                                    className="form-control-sm"
-                                    style={{ width: 80 }}
-                                    value={editRate}
-                                    onChange={(e) => setEditRate(Number(e.target.value))}
-                                  />
-                                ) : (
-                                  `${c.rate}%`
-                                )}
-                              </td>
-                              <td className="text-nowrap">
-                                {editingCommission?.id === c.id ? (
-                                  <>
-                                    <button
-                                      type="button"
-                                      className="btn btn-sm btn-success me-1"
-                                      onClick={saveCommissionEdit}
-                                    >
-                                      OK
-                                    </button>
-                                    <button
-                                      type="button"
-                                      className="btn btn-sm btn-secondary"
-                                      onClick={() => setEditingCommission(null)}
-                                    >
-                                      Annuler
-                                    </button>
-                                  </>
-                                ) : (
-                                  <>
-                                    <button
-                                      type="button"
-                                      className="btn btn-sm btn-outline-primary me-1"
-                                      onClick={() => {
-                                        setEditingCommission(c);
-                                        setEditRate(Number(c.rate));
-                                      }}
-                                    >
-                                      Modifier
-                                    </button>
-                                    {!(c.is_default || c.isDefault) && (
-                                      <button
-                                        type="button"
-                                        className="btn btn-sm btn-outline-danger"
-                                        onClick={() => removeCommission(c)}
-                                      >
-                                        Supprimer
-                                      </button>
-                                    )}
-                                  </>
-                                )}
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
+                  <DataTable
+                    name="nolva-commissions"
+                    rows={commissions}
+                    size={15}
+                    empty={<p>Aucun taux enregistré.</p>}
+                    filters={[{ key: "type", label: "Tous les types", options: [["ticket", "Billets"], ["provider", "Prestations"]], value: (c: any) => c.target_type || c.targetType }]}
+                    columns={[
+                      { key: "label", label: "Libellé", value: (c: any) => c.label, render: (c: any) => <strong>{c.label}</strong> },
+                      { key: "type", label: "Type", value: (c: any) => ((c.target_type || c.targetType) === "ticket" ? "Billet" : "Prestation") },
+                      { key: "target", label: "Cible", value: (c: any) => c.target_value || c.targetValue || "Par défaut" },
+                      { key: "rate", label: "Taux", num: true, value: (c: any) => Number(c.rate), render: (c: any) => `${Number(c.rate).toLocaleString("fr-FR")} %` },
+                      {
+                        key: "actions",
+                        label: "",
+                        render: (c: any) => (
+                          <RowMenu
+                            label={`Actions sur ${c.label}`}
+                            items={[
+                              { label: "Modifier le taux", icon: "fi-rr-edit", onClick: () => setEditingCommission(c) },
+                              !(c.is_default || c.isDefault) && { label: "Supprimer", icon: "fi-rr-trash", danger: true, onClick: () => setDeletingCommission(c) },
+                            ]}
+                          />
+                        ),
+                      },
+                    ]}
+                  />
                 </Col>
                 <Col lg={5}>
                   <div className="gi-vendor-dashboard-card">
@@ -804,7 +650,7 @@ const AdminDashboard = () => {
               </Row>
             )}
 
-            {tab === "events" && <AdminDirectoryEvents />}
+            {tab === "events" && <AdminDirectoryEvents onChange={loadData} />}
 
             {tab === "members" && <AdminUsersDirectory />}
 
@@ -824,39 +670,34 @@ const AdminDashboard = () => {
         )}
 
         {freezeRef && (
-          <div className="modal d-block" style={{ background: "rgba(0,0,0,0.45)" }} role="dialog">
-            <div className="modal-dialog">
-              <div className="modal-content">
-                <div className="modal-header">
-                  <h5 className="modal-title">Geler la transaction</h5>
-                  <button type="button" className="btn-close" onClick={() => setFreezeRef(null)} />
-                </div>
-                <Form onSubmit={submitFreeze}>
-                  <div className="modal-body">
-                    <p className="small text-muted mb-2">Réf. {freezeRef}</p>
-                    <Form.Label>Motif * (envoyé au client et au prestataire)</Form.Label>
-                    <Form.Control
-                      as="textarea"
-                      rows={4}
-                      value={freezeNote}
-                      onChange={(e) => setFreezeNote(e.target.value)}
-                      required
-                      minLength={5}
-                      placeholder="Expliquez la raison du gel des fonds…"
-                    />
-                  </div>
-                  <div className="modal-footer">
-                    <button type="button" className="btn btn-secondary" onClick={() => setFreezeRef(null)}>
-                      Annuler
-                    </button>
-                    <button type="submit" className="btn btn-warning" disabled={freezing}>
-                      {freezing ? "Gel en cours..." : "Geler et notifier"}
-                    </button>
-                  </div>
-                </Form>
-              </div>
-            </div>
-          </div>
+          <AskDialog
+            title="Geler le paiement"
+            text={`Référence ${freezeRef}`}
+            label="Motif, envoyé au client et au prestataire"
+            type="textarea"
+            placeholder="Expliquez la raison du gel des fonds"
+            confirm="Geler et prévenir"
+            danger
+            check={(v) => (v.trim().length < 5 ? "Indiquez un motif d’au moins 5 caractères." : "")}
+            onConfirm={(v) => call(() => adminApi.freezeTransaction({ transaction_ref: freezeRef, note: v.trim() }), "Paiement gelé, client et prestataire prévenus")}
+            onClose={() => setFreezeRef(null)}
+          />
+        )}
+        {editingCommission && (
+          <AskDialog
+            title="Modifier le taux"
+            text={editingCommission.label}
+            label="Taux en %"
+            type="number"
+            initial={String(Number(editingCommission.rate))}
+            confirm="Enregistrer"
+            check={(v) => (v.trim() !== "" && Number(v) >= 0 && Number(v) <= 100 ? "" : "Indiquez un taux entre 0 et 100.")}
+            onConfirm={(v) => call(() => adminApi.updateCommission(editingCommission.id, { rate: Number(v) }), "Taux mis à jour")}
+            onClose={() => setEditingCommission(null)}
+          />
+        )}
+        {deletingCommission && (
+          <AskDialog title="Supprimer ce taux ?" text={`« ${deletingCommission.label} » sera supprimé.`} confirm="Supprimer" danger onConfirm={() => call(() => adminApi.deleteCommission(deletingCommission.id), "Commission supprimée")} onClose={() => setDeletingCommission(null)} />
         )}
     </DashShell>
   );

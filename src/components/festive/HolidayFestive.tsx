@@ -1,5 +1,7 @@
 ﻿"use client";
 
+import { usePathname } from "next/navigation";
+import { isAppRoute } from "@/lib/appRoutes";
 import { useEffect, useRef, useState } from "react";
 
 /**
@@ -15,6 +17,11 @@ import { useEffect, useRef, useState } from "react";
  * 2) (Optional) Remove the <HolidayFestive /> line from layout.tsx.
  */
 export default function HolidayFestive() {
+  // Décor réservé au site public : absent de l'application de gestion
+  return isAppRoute(usePathname()) ? null : <Festive />;
+}
+
+function Festive() {
   const [enabled, setEnabled] = useState(false);
 
   const playRef = useRef<(() => Promise<boolean>) | null>(null);
