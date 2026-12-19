@@ -97,7 +97,9 @@ export function PeriodBar({ range, setRange, group, busy, onReload, children }: 
 }
 
 /* ─────────────── Indicateurs ─────────────── */
-export function KpiCard({ label, icon, kpi, value, format = fmt, hint, spark, color, onClick }: { label: string; icon: string; kpi?: Kpi; value?: number | string; format?: (n: number) => string; hint?: ReactNode; spark?: number[]; color?: string; onClick?: () => void }) {
+const TONES = { violet: C.violet, gold: C.gold, teal: C.teal, blue: C.blue };
+export function KpiCard({ label, icon, kpi, value, format = fmt, hint, spark, tone = "violet", main, onClick }: { label: string; icon: string; kpi?: Kpi; value?: number | string; format?: (n: number) => string; hint?: ReactNode; spark?: number[]; tone?: keyof typeof TONES; main?: boolean; onClick?: () => void }) {
+  const look = `dk-kpi is-${main ? "main" : tone}`;
   let delta: ReactNode = null;
   if (kpi) {
     const { value: v, prev } = kpi;
@@ -122,15 +124,15 @@ export function KpiCard({ label, icon, kpi, value, format = fmt, hint, spark, co
         {delta}
         <small>{hint ?? (kpi ? `Période précédente : ${format(kpi.prev)}` : "")}</small>
       </span>
-      {spark && <Spark values={spark} color={color} />}
+      {spark && <Spark values={spark} color={main ? "#E6C775" : TONES[tone]} />}
     </>
   );
   return onClick ? (
-    <button type="button" className="dk-kpi" onClick={onClick}>
+    <button type="button" className={look} onClick={onClick}>
       {body}
     </button>
   ) : (
-    <div className="dk-kpi">{body}</div>
+    <div className={look}>{body}</div>
   );
 }
 

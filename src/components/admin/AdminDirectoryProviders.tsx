@@ -1,4 +1,5 @@
 "use client";
+import { Person } from "../dashkit/blocks";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { adminApi } from "@/lib/api";
 import { useProviderTypes } from "@/lib/useCatalog";
@@ -69,8 +70,7 @@ const AdminDirectoryProviders = () => {
           { key: "verified", label: "Vérifiés ou non", options: [["1", "Vérifiés"], ["0", "Non vérifiés"]], value: (p: any) => (verified(p) ? "1" : "0") },
         ]}
         columns={[
-          { key: "name", label: "Prestataire", value: (p: any) => getProviderLabel(p), render: (p: any) => <strong>{getProviderLabel(p)}</strong> },
-          { key: "type", label: "Métier", value: (p: any) => getProviderTypeLabel(p, catalog) },
+          { key: "name", label: "Prestataire", value: (p: any) => getProviderLabel(p), text: (p: any) => `${getProviderLabel(p)} (${getProviderTypeLabel(p, catalog)})`, render: (p: any) => <Person name={getProviderLabel(p)} sub={getProviderTypeLabel(p, catalog)} /> },
           { key: "city", label: "Ville", value: city, render: (p: any) => city(p) || "—" },
           { key: "points", label: "Points", num: true, value: points },
           { key: "available", label: "Disponible", value: (p: any) => (available(p) ? "Oui" : "Non") },

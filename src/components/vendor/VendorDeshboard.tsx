@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { useSelector } from "react-redux";
 import { RootState } from "@/store";
 import { providersApi, quoteRequestsApi, reservationsApi } from "@/lib/api";
@@ -11,6 +11,7 @@ import { useEventTypes, useProviderTypes } from "@/lib/useCatalog";
 import NolvaContractDownloadButton from "@/components/legal/NolvaContractDownloadButton";
 import ProfileCompletion from "@/components/user-profile/ProfileCompletion";
 import ProviderProfileForm from "@/components/user-profile/ProviderProfileForm";
+import { Agenda, FocusCard, Gauge, Person, Wallet } from "../dashkit/blocks";
 import { Bars, C, Donut, Funnel, fmt, money } from "../dashkit/charts";
 import { providerNav } from "../dashkit/shell";
 import { DataTable, RowMenu, fetchAll } from "../dashkit/table";
@@ -59,35 +60,33 @@ function Overview({ go, typeLabel }: { go: (t: string) => void; typeLabel: (s: s
         {d && (
           <>
             <div className="dk-kpis">
-              <KpiCard label="Vues du profil" icon="fi-rr-eye" kpi={d.kpis.views} spark={d.series.views} />
-              <KpiCard label="Clics sur les offres" icon="fi-rr-cursor-finger" kpi={d.kpis.offer_clicks} spark={d.series.offer_clicks} />
-              <KpiCard label="Demandes reçues" icon="fi-rr-inbox" kpi={d.kpis.quotes} spark={d.series.quotes} onClick={() => go("quotes")} />
-              <KpiCard label="Réservations" icon="fi-rr-calendar-check" kpi={d.kpis.bookings} spark={d.series.bookings} onClick={() => go("bookings")} />
-              <KpiCard label="Revenus nets" icon="fi-rr-coins" kpi={d.kpis.income} format={money} spark={d.series.income} onClick={() => go("income")} />
+              <KpiCard main label="Revenus nets" icon="fi-rr-coins" kpi={d.kpis.income} format={money} spark={d.series.income} onClick={() => go("income")} />
+              <KpiCard label="Vues du profil" icon="fi-rr-eye" tone="violet" kpi={d.kpis.views} spark={d.series.views} />
+              <KpiCard label="Demandes reçues" icon="fi-rr-inbox" tone="gold" kpi={d.kpis.quotes} spark={d.series.quotes} onClick={() => go("quotes")} />
+              <KpiCard label="Réservations" icon="fi-rr-calendar-check" tone="teal" kpi={d.kpis.bookings} spark={d.series.bookings} onClick={() => go("bookings")} />
             </div>
             <div className="dk-grid">
-              <TrendCard
-                span={2}
-                title="Vues du profil et demandes"
+              <FocusCard
+                title="Performance de ma fiche"
+                sub="Choisissez la mesure à afficher."
                 keys={d.buckets}
                 group={d.period.group}
-                series={[
-                  { name: "Vues du profil", color: C.violet, values: d.series.views },
-                  { name: "Demandes reçues", color: C.gold, values: d.series.quotes },
+                metrics={[
+                  { key: "views", label: "Vues", value: d.kpis.views.value, series: [{ name: "Vues du profil", color: C.violet, values: d.series.views }], file: "mes-vues" },
+                  { key: "clicks", label: "Clics sur les offres", value: d.kpis.offer_clicks.value, type: "bars", series: [{ name: "Clics sur les offres", color: C.violet, values: d.series.offer_clicks }], file: "mes-clics" },
+                  { key: "quotes", label: "Demandes", value: d.kpis.quotes.value, type: "bars", series: [{ name: "Demandes reçues", color: C.violet, values: d.series.quotes }], file: "mes-demandes" },
+                  { key: "income", label: "Revenus", value: d.kpis.income.value, format: money, type: "bars", series: [{ name: "Revenus nets", color: C.violet, values: d.series.income }], file: "mes-revenus" },
                 ]}
-                file="mes-vues"
               />
-              <Card title="À faire">
-                <TodoList
-                  items={[
-                    { label: "Demandes à traiter", count: d.to_answer, icon: "fi-rr-comment-alt", onClick: () => go("quotes") },
-                    { label: "Profil à compléter", count: d.profile.score < 100 ? 1 : 0, icon: "fi-rr-edit", hint: `Complété à ${d.profile.score} %`, onClick: () => go("profile") },
-                  ]}
-                />
+              <Balance d={d} action={<button type="button" className="dk-link" onClick={() => go("income")}>Détail</button>} />
+
+              <Card title="Ma fiche" sub={`${fmt(d.profile.points)} points · ${d.profile.is_verified ? "profil vérifié" : "profil non vérifié"}`}>
+                <Gauge value={d.profile.score} label="Fiche complétée">
+                  <button type="button" className="dk-btn is-main" onClick={() => go("profile")}>
+                    {d.profile.score < 100 ? "Compléter ma fiche" : "Modifier ma fiche"}
+                  </button>
+                </Gauge>
               </Card>
-
-              <Balance d={d} />
-
               <Card title="De la vue à la réservation" sub="Sur la période">
                 <Funnel
                   steps={[
@@ -97,42 +96,39 @@ function Overview({ go, typeLabel }: { go: (t: string) => void; typeLabel: (s: s
                   ]}
                 />
               </Card>
+              <Card title="À faire">
+                <TodoList
+                  items={[
+                    { label: "Demandes à traiter", count: d.to_answer, icon: "fi-rr-comment-alt", hint: "Un client attend votre réponse", onClick: () => go("quotes") },
+                    { label: "Prestations à venir", count: d.upcoming.length, icon: "fi-rr-calendar-check", onClick: () => go("bookings") },
+                  ]}
+                />
+              </Card>
+
+              <Card span={2} title="Prochaines prestations" action={<button type="button" className="dk-link" onClick={() => go("bookings")}>Toutes les réservations</button>}>
+                <Agenda
+                  empty="Aucune prestation à venir."
+                  items={d.upcoming.map((u: any) => ({
+                    id: u.id,
+                    date: u.event_date,
+                    title: `${typeLabel(u.event_type)} · ${u.client}`,
+                    sub: `${u.location || "Lieu à préciser"} · ${money(u.total_amount)} · ${BOOKING_ONE[u.status] || u.status}`,
+                    end: (
+                      <Link className="dk-btn" href={`/devis/${u.quote_request_id}`}>
+                        Ouvrir
+                      </Link>
+                    ),
+                  }))}
+                />
+              </Card>
               <Card title="Demandes par statut" sub="Sur la période">
                 <Donut items={d.breakdowns.quotes} labels={QUOTE_LABELS} total="demandes" />
               </Card>
-              <Card title="Types d’événements demandés" sub="Sur la période">
-                <Bars items={d.breakdowns.event_types.map((i: any) => ({ key: typeLabel(i.key), value: i.value }))} />
-              </Card>
-
-              <Card span={3} title="Prochaines prestations" action={<button type="button" className="dk-link" onClick={() => go("bookings")}>Toutes les réservations</button>}>
-                {d.upcoming.length ? (
-                  <ul className="dk-list">
-                    {d.upcoming.map((u: any) => {
-                      const at = new Date(`${u.event_date}T12:00:00Z`);
-                      return (
-                        <li key={u.id}>
-                          <span className="dk-day">
-                            <b>{at.getUTCDate()}</b>
-                            {at.toLocaleDateString("fr-FR", { month: "short", timeZone: "UTC" })}
-                          </span>
-                          <div>
-                            {typeLabel(u.event_type)} · {u.client}
-                            <small>
-                              {u.location || "Lieu à préciser"} · {BOOKING_ONE[u.status] || u.status}
-                            </small>
-                          </div>
-                          <strong>{money(u.total_amount)}</strong>
-                          <Link className="dk-link" href={`/devis/${u.quote_request_id}`}>
-                            Ouvrir
-                          </Link>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                ) : (
-                  <p className="dk-empty">Aucune prestation à venir.</p>
-                )}
-              </Card>
+              {d.breakdowns.event_types.length > 0 && (
+                <Card span={3} title="Types d’événements demandés" sub="Sur la période">
+                  <Bars items={d.breakdowns.event_types.map((i: any) => ({ key: typeLabel(i.key), value: i.value }))} />
+                </Card>
+              )}
             </div>
           </>
         )}
@@ -141,34 +137,20 @@ function Overview({ go, typeLabel }: { go: (t: string) => void; typeLabel: (s: s
   );
 }
 
-function Balance({ d }: { d: any }) {
+function Balance({ d, action }: { d: any; action?: ReactNode }) {
   return (
-    <Card span={3} title="Mon argent" sub="Montants nets, frais NOLVA déduits. Toutes périodes confondues.">
-      <div className="dk-money">
-        <div>
-          <span>En attente</span>
-          <strong>{money(d.balance.pending)}</strong>
-          <small>Paiement sécurisé, libéré après la prestation</small>
-        </div>
-        <div>
-          <span>Disponible</span>
-          <strong>{money(d.balance.available)}</strong>
-          <small>Prestation validée, versement à venir</small>
-        </div>
-        <div>
-          <span>Déjà versé</span>
-          <strong>{money(d.balance.paid_out)}</strong>
-          <small>Envoyé sur votre compte</small>
-        </div>
-        {d.balance.disputed > 0 && (
-          <div>
-            <span>En litige</span>
-            <strong>{money(d.balance.disputed)}</strong>
-            <small>Bloqué jusqu’à la décision de NOLVA</small>
-          </div>
-        )}
-      </div>
-    </Card>
+    <Wallet
+      title="Mon argent"
+      action={action}
+      label="Disponible"
+      amount={money(d.balance.available)}
+      hint="Prestations validées, versement à venir. Frais NOLVA déduits."
+      lines={[
+        ["En attente de la prestation", money(d.balance.pending)],
+        ["Déjà versé", money(d.balance.paid_out)],
+        ...(d.balance.disputed > 0 ? ([["Bloqué par un litige", money(d.balance.disputed)]] as [string, string][]) : []),
+      ]}
+    />
   );
 }
 
@@ -180,10 +162,13 @@ function Income() {
       <StatsFrame busy={busy} error={error} ready={!!d}>
         {d && (
           <div className="dk-grid">
-            <Balance d={d} />
             <TrendCard span={2} title="Revenus nets" sub="Paiements reçus, frais NOLVA déduits." type="bars" format={money} keys={d.buckets} group={d.period.group} series={[{ name: "Revenus nets", color: C.violet, values: d.series.income }]} file="mes-revenus" />
+            <Balance d={d} />
             <Card title="Réservations par statut" sub="Sur la période">
               <Donut items={d.breakdowns.bookings} labels={BOOKING_LABELS} total="réservations" />
+            </Card>
+            <Card span={2} title="Prochaines prestations">
+              <Agenda empty="Aucune prestation à venir." items={d.upcoming.map((u: any) => ({ id: u.id, date: u.event_date, title: u.client, sub: u.location || "Lieu à préciser", end: <strong>{money(u.total_amount)}</strong> }))} />
             </Card>
           </div>
         )}
@@ -206,7 +191,7 @@ function Quotes({ typeLabel }: { typeLabel: (s: string) => string }) {
       filters={[{ key: "status", label: "Tous les statuts", options: ["pending", "negotiating", "accepted", "paid", "declined"].map((k) => [k, QUOTE_ONE[k]] as [string, string]), value: (q: any) => q.status }]}
       columns={[
         { key: "received", label: "Reçue le", value: (q: any) => q.createdAt || "", text: (q: any) => day(q.createdAt) },
-        { key: "client", label: "Client", value: (q: any) => clientName(q.user) },
+        { key: "client", label: "Client", value: (q: any) => clientName(q.user), render: (q: any) => <Person name={clientName(q.user)} /> },
         { key: "type", label: "Événement", value: (q: any) => typeLabel(q.eventType) },
         { key: "date", label: "Date prévue", value: (q: any) => q.eventDate || "", text: (q: any) => day(q.eventDate) },
         { key: "place", label: "Lieu", value: (q: any) => q.location || "" },
@@ -259,7 +244,7 @@ function Bookings() {
       ]}
       columns={[
         { key: "date", label: "Créée le", value: (r: any) => r.createdAt || "", text: (r: any) => day(r.createdAt) },
-        { key: "client", label: "Client", value: (r: any) => clientName(r.user) },
+        { key: "client", label: "Client", value: (r: any) => clientName(r.user), render: (r: any) => <Person name={clientName(r.user)} /> },
         { key: "phone", label: "Téléphone", value: (r: any) => r.user?.phone || "" },
         { key: "amount", label: "Montant", num: true, value: (r: any) => Number(r.totalAmount || 0), render: (r: any) => money(Number(r.totalAmount)) },
         { key: "pay", label: "Paiement", value: (r: any) => PAY_ONE[r.paymentStatus] || r.paymentStatus, render: (r: any) => <span className={`dk-tag is-${r.paymentStatus}`}>{PAY_ONE[r.paymentStatus] || r.paymentStatus}</span> },

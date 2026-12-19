@@ -1,4 +1,5 @@
 "use client";
+import { Person } from "../dashkit/blocks";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { adminApi } from "@/lib/api";
 import { useProviderTypes } from "@/lib/useCatalog";
@@ -91,7 +92,7 @@ const AdminUsersDirectory = () => {
         ]}
         columns={[
           { key: "made", label: "Inscrit le", value: made, text: (u: any) => day(made(u)) },
-          { key: "name", label: "Nom", value: name, render: (u: any) => <strong>{name(u)}</strong> },
+          { key: "name", label: "Nom", value: name, render: (u: any) => <Person name={name(u)} sub={u.serviceProvider?.businessName} /> },
           { key: "email", label: "E-mail", value: (u: any) => u.email || "", render: (u: any) => <div className="dk-wrap">{u.email || "—"}</div> },
           { key: "phone", label: "Téléphone", value: (u: any) => u.phone || "", render: (u: any) => u.phone || "—" },
           { key: "city", label: "Ville", value: (u: any) => u.city || "", render: (u: any) => u.city || "—" },

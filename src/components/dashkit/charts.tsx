@@ -33,6 +33,20 @@ function ticks(max: number) {
   return out;
 }
 
+/** Courbe lissée qui ne dépasse jamais les valeurs réelles (interpolation monotone). */
+function smooth(p: [number, number][]) {
+  const n = p.length;
+  if (n < 3) return p.map(([a, b], i) => `${i ? "L" : "M"}${a.toFixed(1)},${b.toFixed(1)}`).join(" ");
+  const s = p.slice(1).map(([a, b], i) => (b - p[i][1]) / (a - p[i][0] || 1));
+  const m = p.map((_, i) => (i === 0 ? s[0] : i === n - 1 ? s[n - 2] : s[i - 1] * s[i] <= 0 ? 0 : (2 * s[i - 1] * s[i]) / (s[i - 1] + s[i])));
+  return p.map(([a, b], i) => {
+    if (!i) return `M${a.toFixed(1)},${b.toFixed(1)}`;
+    const [a0, b0] = p[i - 1];
+    const h = (a - a0) / 3;
+    return `C${(a0 + h).toFixed(1)},${(b0 + m[i - 1] * h).toFixed(1)} ${(a - h).toFixed(1)},${(b - m[i] * h).toFixed(1)} ${a.toFixed(1)},${b.toFixed(1)}`;
+  }).join(" ");
+}
+
 export type Series = { name: string; color: string; values: number[] };
 
 /** Courbes ou colonnes empilées dans le temps, avec lecture au survol, au doigt et au clavier. */
@@ -121,7 +135,7 @@ export function TimeChart({ keys, group, series, type = "line", format = fmt, he
                 });
               })
             : series.map((s, si) => {
-                const line = s.values.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
+                const line = smooth(s.values.map((v, i) => [x(i), y(v)]));
                 return (
                   <g key={s.name}>
                     {si === 0 && n > 1 && (
@@ -135,7 +149,7 @@ export function TimeChart({ keys, group, series, type = "line", format = fmt, he
                         <path d={`${line} L${x(n - 1)},${y(0)} L${x(0)},${y(0)} Z`} fill={`url(#${gid})`} />
                       </>
                     )}
-                    <path d={line} fill="none" stroke={s.color} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
+                    <path d={line} fill="none" stroke={s.color} strokeWidth={s === series[0] ? 3 : 2} strokeDasharray={s === series[0] ? undefined : "2 6"} strokeLinejoin="round" strokeLinecap="round" />
                     {(hover !== null || n === 1) && <circle cx={x(hover ?? 0)} cy={y(s.values[hover ?? 0] || 0)} r="5" fill={s.color} stroke="#fff" strokeWidth="2" />}
                   </g>
                 );
@@ -158,12 +172,20 @@ export function TimeChart({ keys, group, series, type = "line", format = fmt, he
 }
 
 export function Spark({ values, color = C.violet }: { values: number[]; color?: string }) {
-  if (values.length < 2) return null;
+  const gid = useId();
+  if (values.length < 2 || values.every((v) => !v)) return null;
   const max = Math.max(...values, 1);
-  const pts = values.map((v, i) => `${((i / (values.length - 1)) * 96 + 2).toFixed(1)},${(26 - (v / max) * 22).toFixed(1)}`).join(" ");
+  const line = smooth(values.map((v, i) => [(i / (values.length - 1)) * 100, 28 - (v / max) * 24]));
   return (
     <svg className="dk-spark" viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true">
-      <polyline points={pts} fill="none" stroke={color} strokeWidth="2" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+      <defs>
+        <linearGradient id={gid} x1="0" x2="0" y1="0" y2="1">
+          <stop offset="0" stopColor={color} stopOpacity="0.28" />
+          <stop offset="1" stopColor={color} stopOpacity="0" />
+        </linearGradient>
+      </defs>
+      <path d={`${line} L100,30 L0,30 Z`} fill={`url(#${gid})`} />
+      <path d={line} fill="none" stroke={color} strokeWidth="2" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
     </svg>
   );
 }

@@ -5,6 +5,8 @@ import { type ComponentProps, type ReactNode, useCallback, useEffect, useMemo, u
 import { apiError, fcfa, frDate, mediaSrc, myAgencyApi } from "@/lib/marketplace";
 import { useRequireAuth } from "../../useRequireAuth";
 import { DashShell } from "../../../dashkit/kit";
+import { Shortcuts, Tiles } from "../../../dashkit/blocks";
+import { Card } from "../../../dashkit/kit";
 import { Toast } from "../fields";
 import { AgencyInsights } from "../Insights";
 import AgencyForm from "./AgencyForm";
@@ -224,37 +226,22 @@ const TODAY_BLOCKS: [string, string, string][] = [
 function Overview({ overview, agency, days, setDays, go, onAction }: { overview: any; agency: any; days: number; setDays: (n: number) => void; go: (t: string, e?: any) => void; onAction: (a: string) => void }) {
   if (!overview) return <p className="nv-muted">Chargement…</p>;
   const t = overview.today || {};
+  const insights = ["owner", "reader"].includes(agency.role);
   const total = TODAY_BLOCKS.reduce((n, [k]) => n + (t[k]?.length || 0), 0);
   return (
     <div>
       {agency.missing?.length > 0 && agency.status !== "published" && <div className="nv-alert nv-alert-warn">Pour publier votre vitrine : {agency.missing.join(", ")}.</div>}
-      <div className="nv-block">
-        <h2 style={{ marginTop: 0, fontSize: 20, fontWeight: 800 }}>Accès rapide</h2>
-        <div className="nv-flex" style={{ gap: 8, flexWrap: "wrap" }}>
-          <button type="button" className="nv-btn nv-btn-gold" onClick={() => onAction("product")}>
-            Ajouter un article
-          </button>
-          <button type="button" className="nv-btn nv-btn-violet" onClick={() => onAction("pack")}>
-            Créer un pack
-          </button>
-          <button type="button" className="nv-btn nv-btn-violet" onClick={() => go("demandes")}>
-            Répondre à une demande
-          </button>
-          <button type="button" className="nv-btn nv-btn-violet" onClick={() => onAction("block")}>
-            Bloquer une date
-          </button>
-          {agency.status === "published" ? (
-            <a className="nv-btn nv-btn-outline" href={`/prestataires/location/${agency.slug}`} target="_blank" rel="noreferrer">
-              Ouvrir ma vitrine
-            </a>
-          ) : (
-            <button type="button" className="nv-btn nv-btn-outline" onClick={() => go("vitrine")}>
-              Préparer ma vitrine
-            </button>
-          )}
-        </div>
-      </div>
-
+      <Shortcuts
+        items={[
+          { label: "Ajouter un article", icon: "fi-rr-box-alt", onClick: () => onAction("product") },
+          { label: "Créer un pack", icon: "fi-rr-layers", onClick: () => onAction("pack") },
+          { label: "Répondre à une demande", icon: "fi-rr-inbox", onClick: () => go("demandes") },
+          { label: "Bloquer une date", icon: "fi-rr-calendar", onClick: () => onAction("block") },
+          agency.status === "published"
+            ? { label: "Ouvrir ma vitrine", icon: "fi-rr-eye", href: `/prestataires/location/${agency.slug}`, blank: true }
+            : { label: "Préparer ma vitrine", icon: "fi-rr-world", onClick: () => go("vitrine") },
+        ]}
+      />
       <div className="nv-block">
         <h2 style={{ marginTop: 0, fontSize: 20, fontWeight: 800 }}>À traiter aujourd’hui {total > 0 && <span className="nv-badge nv-badge-gold">{total}</span>}</h2>
         {!total ? (
@@ -288,78 +275,50 @@ function Overview({ overview, agency, days, setDays, go, onAction }: { overview:
         )}
       </div>
 
-      {["owner", "reader"].includes(agency.role) && (
-        <>
-          <h2 style={{ margin: "22px 0 10px", fontSize: 20, fontWeight: 800 }}>Performances</h2>
-          <AgencyInsights onRequests={() => go("demandes")} />
-        </>
+      {insights ? (
+        <AgencyInsights onRequests={() => go("demandes")} />
+      ) : (
+        <Card
+          title="Activité commerciale"
+          action={
+            <select className="nv-select" value={days} onChange={(e) => setDays(Number(e.target.value))} aria-label="Période">
+              <option value={7}>7 jours</option>
+              <option value={30}>30 jours</option>
+              <option value={90}>90 jours</option>
+            </select>
+          }
+        >
+          <Tiles
+            items={[
+              { label: "Demandes reçues", value: overview.activity.requests_received },
+              { label: "Devis envoyés", value: overview.activity.quotes_sent },
+              { label: "Devis acceptés", value: overview.activity.quotes_accepted },
+              { label: "Locations confirmées", value: overview.activity.rentals_confirmed },
+            ]}
+          />
+        </Card>
       )}
 
-      <div className="nv-between" style={{ margin: "18px 0 8px", flexWrap: "wrap", gap: 8 }}>
-        <h2 style={{ margin: 0, fontSize: 20, fontWeight: 800 }}>Activité commerciale</h2>
-        <label className="nv-flex" style={{ gap: 6, alignItems: "center" }}>
-          <span className="nv-muted">Période</span>
-          <select className="nv-select" value={days} onChange={(e) => setDays(Number(e.target.value))} aria-label="Période">
-            <option value={7}>7 jours</option>
-            <option value={30}>30 jours</option>
-            <option value={90}>90 jours</option>
-          </select>
-        </label>
-      </div>
-      <div className="nv-stats">
-        <div className="nv-stat">
-          <span>Demandes reçues</span>
-          <strong>{overview.activity.requests_received}</strong>
-        </div>
-        <div className="nv-stat">
-          <span>Devis envoyés</span>
-          <strong>{overview.activity.quotes_sent}</strong>
-        </div>
-        <div className="nv-stat">
-          <span>Devis acceptés</span>
-          <strong>{overview.activity.quotes_accepted}</strong>
-        </div>
-        <div className="nv-stat">
-          <span>Locations confirmées</span>
-          <strong>{overview.activity.rentals_confirmed}</strong>
-        </div>
-      </div>
-
-      <h2 style={{ margin: "18px 0 8px", fontSize: 20, fontWeight: 800 }}>Indicateurs financiers</h2>
-      <p className="nv-hint" style={{ marginTop: 0 }}>Montants séparés par statut : ils ne sont jamais additionnés. Une demande ou un devis envoyé n’est pas une vente.</p>
-      <div className="nv-stats">
-        <div className="nv-stat">
-          <span>Estimé — demandes en cours</span>
-          <strong>{fcfa(overview.finance.estimated_open_requests) || "0 FCFA"}</strong>
-        </div>
-        <div className="nv-stat">
-          <span>Devis acceptés</span>
-          <strong>{fcfa(overview.finance.accepted_quotes) || "0 FCFA"}</strong>
-        </div>
-        <div className="nv-stat">
-          <span>Réellement encaissé</span>
-          <strong>{overview.finance.collected_recorded ? fcfa(overview.finance.collected) : "Non renseigné"}</strong>
-        </div>
-      </div>
-
-      <h2 style={{ margin: "18px 0 8px", fontSize: 20, fontWeight: 800 }}>Catalogue</h2>
-      <div className="nv-stats">
-        <button type="button" className="nv-stat" onClick={() => go("catalogue")}>
-          <span>Articles actifs</span>
-          <strong>{overview.catalogue.active}</strong>
-        </button>
-        <button type="button" className="nv-stat" onClick={() => go("catalogue")}>
-          <span>Brouillons</span>
-          <strong>{overview.catalogue.drafts}</strong>
-        </button>
-        <button type="button" className="nv-stat" onClick={() => go("catalogue")}>
-          <span>Masqués</span>
-          <strong>{overview.catalogue.hidden}</strong>
-        </button>
-        <button type="button" className="nv-stat" onClick={() => go("stocks")}>
-          <span>Alertes de stock</span>
-          <strong>{overview.catalogue.stock_alerts.length}</strong>
-        </button>
+      <div className="dk-grid" style={{ marginTop: 20 }}>
+        <Card span={2} title="Indicateurs financiers" sub="Montants séparés par statut, jamais additionnés. Un devis envoyé n’est pas une vente.">
+          <Tiles
+            items={[
+              { label: "Estimé, demandes en cours", value: fcfa(overview.finance.estimated_open_requests) || "0 FCFA" },
+              { label: "Devis acceptés", value: fcfa(overview.finance.accepted_quotes) || "0 FCFA" },
+              { label: "Réellement encaissé", value: overview.finance.collected_recorded ? fcfa(overview.finance.collected) : "Non renseigné" },
+            ]}
+          />
+        </Card>
+        <Card title="Catalogue">
+          <Tiles
+            items={[
+              { label: "Articles actifs", value: overview.catalogue.active, onClick: () => go("catalogue") },
+              { label: "Brouillons", value: overview.catalogue.drafts, onClick: () => go("catalogue") },
+              { label: "Masqués", value: overview.catalogue.hidden, onClick: () => go("catalogue") },
+              { label: "Alertes de stock", value: overview.catalogue.stock_alerts.length, onClick: () => go("stocks") },
+            ]}
+          />
+        </Card>
       </div>
       {overview.catalogue.stock_alerts.length > 0 && <p className="nv-alert nv-alert-warn" style={{ marginTop: 10 }}>Rupture : {overview.catalogue.stock_alerts.map((p: any) => p.name).join(", ")}</p>}
     </div>

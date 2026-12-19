@@ -1,4 +1,5 @@
 "use client";
+import { Person } from "../dashkit/blocks";
 import { useCallback, useEffect, useState } from "react";
 import { Form } from "react-bootstrap";
 import { adminApi } from "@/lib/api";
@@ -162,7 +163,7 @@ const AdminPayoutsPanel = () => {
           size={8}
           empty={<p>Aucun paiement en séquestre à reverser.</p>}
           columns={[
-            { key: "provider", label: "Prestataire", value: providerName, render: (t: any) => <strong>{providerName(t)}</strong> },
+            { key: "provider", label: "Prestataire", value: providerName, render: (t: any) => <Person name={providerName(t)} /> },
             { key: "ref", label: "Référence", value: (t: any) => t.reference, render: (t: any) => <code>{t.reference}</code> },
             { key: "net", label: "Net à verser", num: true, value: net, render: (t: any) => formatMoney(net(t)) },
             {

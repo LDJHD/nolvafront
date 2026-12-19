@@ -32,7 +32,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
         children
       ) : (
         <div className="dk-splash" role="status">
-          <img src="/assets/img/logo/nolva-logo.png" alt="NOLVA" />
+          <img src="/assets/img/logo/nolva-logo-blanc.png" alt="NOLVA" />
           {ready && checked ? <Link href="/login">Votre session a expiré. Se connecter</Link> : <span>Ouverture de votre espace…</span>}
         </div>
       )}

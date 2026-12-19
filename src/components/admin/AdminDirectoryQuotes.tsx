@@ -1,4 +1,5 @@
 "use client";
+import { Person } from "../dashkit/blocks";
 import { useCallback, useEffect, useState } from "react";
 import { adminApi } from "@/lib/api";
 import { useEventTypes, getTypeLabel } from "@/lib/useCatalog";
@@ -80,7 +81,7 @@ const AdminDirectoryQuotes = () => {
         columns={[
           { key: "id", label: "N°", value: (q: any) => q.id },
           { key: "made", label: "Reçu le", value: made, text: (q: any) => day(made(q)) },
-          { key: "client", label: "Client", value: (q: any) => clientName(q.user) },
+          { key: "client", label: "Client", value: (q: any) => clientName(q.user), render: (q: any) => <Person name={clientName(q.user)} /> },
           { key: "provider", label: "Prestataire", value: (q: any) => (q.provider ? getProviderLabel(q.provider) : "—") },
           { key: "type", label: "Événement", value: type },
           { key: "when", label: "Date prévue", value: when, text: (q: any) => day(when(q)) },

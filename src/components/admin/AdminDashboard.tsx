@@ -16,6 +16,7 @@ import { showErrorToast, showSuccessToast } from "../toast-popup/Toastify";
 import { Col, Form, Row } from "react-bootstrap";
 import { AdminOverview, AdminTraffic } from "./AdminOverview";
 import { DashShell, type NavGroup, useTab } from "../dashkit/kit";
+import { Person } from "../dashkit/blocks";
 import { AskDialog, DataTable, RowMenu, fetchAll } from "../dashkit/table";
 import { PAYOUT_METHOD_OPTIONS, payoutDestinationHint } from "@/lib/payoutMethods";
 
@@ -309,7 +310,7 @@ const AdminDashboard = () => {
                 columns={[
                   { key: "date", label: "Date", value: (t: any) => t.createdAt || t.created_at || "", text: (t: any) => dayOf(t.createdAt || t.created_at) },
                   { key: "ref", label: "Référence", value: (t: any) => t.reference, render: (t: any) => <code>{t.reference}</code> },
-                  { key: "client", label: "Client", value: (t: any) => fullName(t.user) },
+                  { key: "client", label: "Client", value: (t: any) => fullName(t.user), render: (t: any) => <Person name={fullName(t.user)} /> },
                   { key: "type", label: "Type", value: (t: any) => (t.type === "ticket_purchase" ? "Billet" : "Prestation") },
                   { key: "amount", label: "Montant", num: true, value: (t: any) => Number(t.amount || 0), render: (t: any) => formatMoney(t.amount) },
                   { key: "commission", label: "Commission", num: true, value: (t: any) => Number(t.commission_amount ?? t.commissionAmount ?? 0), render: (t: any) => formatMoney(t.commission_amount ?? t.commissionAmount) },
@@ -357,7 +358,7 @@ const AdminDashboard = () => {
                     empty={<p>Aucun litige en cours.</p>}
                     columns={[
                       { key: "date", label: "Ouvert le", value: (t: any) => t.disputed_at || t.disputedAt || "", text: (t: any) => dayOf(t.disputed_at || t.disputedAt) || "—" },
-                      { key: "client", label: "Client", value: (t: any) => fullName(t.user), render: (t: any) => <strong>{fullName(t.user)}</strong> },
+                      { key: "client", label: "Client", value: (t: any) => fullName(t.user), render: (t: any) => <Person name={fullName(t.user)} /> },
                       { key: "amount", label: "Montant", num: true, value: (t: any) => Number(t.amount || 0), render: (t: any) => formatMoney(t.amount) },
                       { key: "why", label: "Motif", value: (t: any) => t.dispute_reason || t.disputeReason || "", render: (t: any) => t.dispute_reason || t.disputeReason || "Non précisé" },
                       {

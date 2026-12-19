@@ -6,6 +6,8 @@ import { type ComponentProps, type ReactNode, useCallback, useEffect, useState }
 import { apiError, frDate, myVenueApi } from "@/lib/marketplace";
 import { useRequireAuth } from "../../useRequireAuth";
 import { DashShell } from "../../../dashkit/kit";
+import { Shortcuts, Tiles } from "../../../dashkit/blocks";
+import { Card } from "../../../dashkit/kit";
 import { Toast } from "../fields";
 import { VenueInsights } from "../Insights";
 import VenueForm from "./VenueForm";
@@ -279,55 +281,16 @@ function Overview({
           </button>
         </div>
       )}
-      <VenueInsights onRequests={() => go("demandes")} />
-      <h2 style={{ margin: "22px 0 10px", fontSize: 20, fontWeight: 800 }}>Situation actuelle</h2>
-      <div className="nv-stats">
-        <button type="button" className="nv-stat" onClick={() => go("salles")}>
-          <span>Salles publiées</span>
-          <strong>{ind?.spaces_published ?? "—"}</strong>
-        </button>
-        <button type="button" className="nv-stat" onClick={() => go("salles")}>
-          <span>Salles en brouillon</span>
-          <strong>{ind?.spaces_draft ?? "—"}</strong>
-        </button>
-        <button type="button" className="nv-stat" onClick={() => go("demandes")}>
-          <span>Nouvelles demandes</span>
-          <strong>{ind?.requests_new ?? "—"}</strong>
-        </button>
-        <button type="button" className="nv-stat" onClick={() => go("demandes")}>
-          <span>Demandes à traiter</span>
-          <strong>{ind?.requests_to_handle ?? "—"}</strong>
-        </button>
-        <button type="button" className="nv-stat" onClick={() => go("demandes")}>
-          <span>Réservations confirmées</span>
-          <strong>{ind?.bookings_confirmed ?? "—"}</strong>
-        </button>
-      </div>
-
-      <div className="nv-block" style={{ marginTop: 18 }}>
-        <h2 style={{ marginTop: 0, fontSize: 20, fontWeight: 800 }}>Accès rapide</h2>
-        <div className="nv-flex" style={{ gap: 8, flexWrap: "wrap" }}>
-          <button type="button" className="nv-btn nv-btn-gold" onClick={onAddSpace}>
-            Ajouter une salle
-          </button>
-          <button type="button" className="nv-btn nv-btn-violet" onClick={() => onAgenda(null)}>
-            Bloquer une date
-          </button>
-          <button type="button" className="nv-btn nv-btn-violet" onClick={() => go("formules")}>
-            Créer une formule
-          </button>
-          {venue?.publish_status === "published" ? (
-            <a className="nv-btn nv-btn-outline" href={`/etablissements/${venue.slug}`} target="_blank" rel="noreferrer">
-              Voir ma vitrine publique
-            </a>
-          ) : (
-            <button type="button" className="nv-btn nv-btn-outline" onClick={() => go("parametres")}>
-              Publier ma vitrine
-            </button>
-          )}
-        </div>
-      </div>
-
+      <Shortcuts
+        items={[
+          { label: "Ajouter une salle", icon: "fi-rr-building", onClick: onAddSpace },
+          { label: "Bloquer une date", icon: "fi-rr-calendar", onClick: () => onAgenda(null) },
+          { label: "Créer une formule", icon: "fi-rr-edit", onClick: () => go("formules") },
+          venue?.publish_status === "published"
+            ? { label: "Voir ma vitrine publique", icon: "fi-rr-eye", href: `/etablissements/${venue.slug}`, blank: true }
+            : { label: "Publier ma vitrine", icon: "fi-rr-world", onClick: () => go("parametres") },
+        ]}
+      />
       <div className="nv-block">
         <h2 style={{ marginTop: 0, fontSize: 20, fontWeight: 800 }}>Actions urgentes</h2>
         {!overview ? (
@@ -358,6 +321,18 @@ function Overview({
           </ul>
         )}
       </div>
+      <VenueInsights onRequests={() => go("demandes")} />
+      <Card title="Situation actuelle">
+        <Tiles
+          items={[
+            { label: "Salles publiées", value: ind?.spaces_published ?? "—", onClick: () => go("salles") },
+            { label: "Salles en brouillon", value: ind?.spaces_draft ?? "—", onClick: () => go("salles") },
+            { label: "Nouvelles demandes", value: ind?.requests_new ?? "—", onClick: () => go("demandes") },
+            { label: "Demandes à traiter", value: ind?.requests_to_handle ?? "—", onClick: () => go("demandes") },
+            { label: "Réservations confirmées", value: ind?.bookings_confirmed ?? "—", onClick: () => go("demandes") },
+          ]}
+        />
+      </Card>
       <p className="nv-hint">
         L’état financier (paiements en attente, disponibles, versés) apparaîtra ici lorsque les paiements NOLVA seront activés pour les salles. Aucun chiffre n’est affiché tant qu’il n’est pas réel.
       </p>
