@@ -106,7 +106,7 @@ function HeaderOne() {
                         <Link href="/user-profile" role="menuitem" onClick={closeMobileAccount}>
                           <i className="fi fi-rr-user" aria-hidden="true"></i> Mon profil
                         </Link>
-                        <Link href="/user-dashboard" role="menuitem" onClick={closeMobileAccount}>
+                        <Link href="/user-dashboard?tab=reservations" role="menuitem" onClick={closeMobileAccount}>
                           <i className="fi fi-rr-calendar" aria-hidden="true"></i> Mes réservations
                         </Link>
                         <button

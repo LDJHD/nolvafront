@@ -5,6 +5,7 @@ import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react
 import { apiError, fcfa, frDate, mediaSrc, myAgencyApi } from "@/lib/marketplace";
 import { useRequireAuth } from "../../useRequireAuth";
 import { Toast } from "../fields";
+import { AgencyInsights } from "../Insights";
 import AgencyForm from "./AgencyForm";
 import CatalogueTab, { PRODUCT_STATUS, useCategories } from "./CatalogueTab";
 import ProductEditor from "./ProductEditor";
@@ -24,6 +25,19 @@ const TABS: [string, string][] = [
   ["statistiques", "Statistiques"],
   ["parametres", "Paramètres"],
 ];
+
+const ICONS: Record<string, string> = {
+  apercu: "fi-rr-apps",
+  vitrine: "fi-rr-shop",
+  catalogue: "fi-rr-box-alt",
+  packs: "fi-rr-tags",
+  demandes: "fi-rr-inbox",
+  planning: "fi-rr-calendar",
+  stocks: "fi-rr-boxes",
+  clients: "fi-rr-users",
+  statistiques: "fi-rr-chart-line-up",
+  parametres: "fi-rr-settings",
+};
 
 const STEPS: [string, string][] = [
   ["A", "Identité professionnelle"],
@@ -166,6 +180,7 @@ function Dashboard() {
         <nav className="nv-dash-menu" aria-label="Menu de l’agence">
           {TABS.map(([k, label]) => (
             <button key={k} type="button" className={tab === k ? "is-active" : ""} aria-current={tab === k ? "page" : undefined} onClick={() => { setIntent(null); go(k); }}>
+              <i className={`fi ${ICONS[k]}`} aria-hidden="true" />
               {label}
               {k === "demandes" && unread > 0 && <span className="nv-count">{unread}</span>}
             </button>
@@ -281,6 +296,13 @@ function Overview({ overview, agency, days, setDays, go, onAction }: { overview:
           ))
         )}
       </div>
+
+      {["owner", "reader"].includes(agency.role) && (
+        <>
+          <h2 style={{ margin: "22px 0 10px", fontSize: 20, fontWeight: 800 }}>Performances</h2>
+          <AgencyInsights onRequests={() => go("demandes")} />
+        </>
+      )}
 
       <div className="nv-between" style={{ margin: "18px 0 8px", flexWrap: "wrap", gap: 8 }}>
         <h2 style={{ margin: 0, fontSize: 20, fontWeight: 800 }}>Activité commerciale</h2>

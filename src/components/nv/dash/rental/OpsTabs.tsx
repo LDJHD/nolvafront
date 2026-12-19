@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { apiError, beninToday, fcfa, fieldErrors, frDate, myAgencyApi } from "@/lib/marketplace";
 import { F, Modal } from "../fields";
+import { AgencyInsights } from "../Insights";
 import { RENTAL_STATUS_CLASS } from "./RentalRequestsTab";
 import AgencyForm from "./AgencyForm";
 import { useCategories } from "./CatalogueTab";
@@ -473,8 +474,9 @@ export function RentalStatsTab({ notify }: { notify: Notify }) {
   }, [days, notify]);
   return (
     <div>
+      <AgencyInsights onRequests={() => window.location.assign("?tab=demandes")} />
       <div className="nv-between" style={{ marginBottom: 12, flexWrap: "wrap", gap: 8 }}>
-        <h2 style={{ margin: 0 }}>Statistiques</h2>
+        <h2 style={{ margin: 0 }}>Indicateurs détaillés</h2>
         <label className="nv-flex" style={{ gap: 6, alignItems: "center" }}>
           <span>Période</span>
           <select className="nv-select" value={days} onChange={(e) => setDays(Number(e.target.value))}>

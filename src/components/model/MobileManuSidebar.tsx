@@ -105,10 +105,10 @@ const MobileManuSidebar = ({ isMobileMenuOpen, closeMobileManu, toggleMainMenu, 
                             <Link href="/user-profile" onClick={closeMobileManu}>Mon profil</Link>
                           </li>
                           <li>
-                            <Link href="/user-dashboard" onClick={closeMobileManu}>Mes réservations</Link>
+                            <Link href="/user-dashboard?tab=reservations" onClick={closeMobileManu}>Mes réservations</Link>
                           </li>
                           <li>
-                            <Link href="/user-dashboard" onClick={closeMobileManu}>Mes billets</Link>
+                            <Link href="/user-dashboard?tab=tickets" onClick={closeMobileManu}>Mes billets</Link>
                           </li>
                           <li>
                             <Link href="/mes-demandes" onClick={closeMobileManu}>Mes demandes</Link>

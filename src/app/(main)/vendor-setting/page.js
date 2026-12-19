@@ -1,17 +1,6 @@
-import Breadcrumb from '@/components/breadcrumb/Breadcrumb'
-import VendorSetting from '@/components/vendor/VendorSetting'
+import { redirect } from "next/navigation";
 
-
-
-const page = () => {
-    return (
-        <>
-
-            <Breadcrumb title={"Settings"} />
-            <VendorSetting />
-
-        </>
-    )
+// Ancienne page du modèle : remplacée par l'onglet du tableau de bord prestataire
+export default function Page() {
+  redirect("/vendor-dashboard?tab=bookings");
 }
-
-export default page

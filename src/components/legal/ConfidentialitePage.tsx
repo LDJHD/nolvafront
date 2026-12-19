@@ -37,7 +37,7 @@ const sections = [
   },
   {
     title: "9. Cookies et mesure d'audience",
-    body: "NOLVA utilise uniquement les cookies et stockages nécessaires au fonctionnement du site (session, préférences, sécurité). Aucun cookie publicitaire n'est déposé sans votre accord.",
+    body: "NOLVA utilise uniquement les cookies et stockages nécessaires au fonctionnement du site (session, préférences, sécurité). Aucun cookie publicitaire n'est déposé sans votre accord. Pour connaître la fréquentation du site, NOLVA compte lui-même les pages vues avec un numéro aléatoire enregistré dans votre navigateur, sans nom, adresse e-mail ni adresse IP.",
   },
   {
     title: "10. Mise à jour de cette politique",

@@ -11,7 +11,8 @@ import { venuesApi } from "@/lib/marketplace";
 import { normalizeList } from "@/lib/nolvaData";
 import { listenHomeClicks } from "@/lib/homeMetrics";
 import { useProviderTypes } from "@/lib/useCatalog";
-import { NvEventCard, NvLegacyVenueCard, NvProviderCard, NvSpaceCard } from "./Cards";
+import HeroScene from "./HeroScene";
+import { assetSrc, NvEventCard, NvLegacyVenueCard, NvProviderCard, NvSpaceCard } from "./Cards";
 
 type Mode = "evenements" | "salles" | "prestataires";
 const MODES: { key: Mode; label: string; placeholder: string }[] = [
@@ -41,6 +42,12 @@ function Hero() {
   const [q, setQ] = useState("");
   const [photoOk, setPhotoOk] = useState(true);
   const current = MODES.find((m) => m.key === mode)!;
+  // Tant que la photo n'est pas fournie : scène d'événement et vraies affiches publiées
+  const { data: eventData } = useSWR("nv-home-events", () => eventsApi.list({ limit: 4 }).then((r) => r.data));
+  const posters = normalizeList(eventData)
+    .map((e: any) => assetSrc(e.image || e.cover_image))
+    .filter(Boolean)
+    .slice(0, 3);
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -106,6 +113,14 @@ function Hero() {
             </nav>
           </div>
           <div className="nv-hero-photo" aria-hidden="true">
+            <HeroScene />
+            {!photoOk && posters.length > 0 && (
+              <div className="nv-hero-posters">
+                {posters.map((src: string) => (
+                  <img key={src} src={src} alt="" />
+                ))}
+              </div>
+            )}
             {photoOk && (
               <img
                 src={HERO_PHOTO}

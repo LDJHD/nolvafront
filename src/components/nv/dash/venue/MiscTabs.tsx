@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { notificationsApi } from "@/lib/api";
 import { apiError, fieldErrors, frDate, myVenueApi } from "@/lib/marketplace";
 import { F, Modal } from "../fields";
+import { VenueInsights } from "../Insights";
 
 type Notify = (ok: boolean, text: string) => void;
 
@@ -230,6 +231,8 @@ export function StatsTab({ notify }: { notify: Notify }) {
   return (
     <div>
       <h2>Statistiques</h2>
+      <VenueInsights onRequests={() => window.location.assign("?tab=demandes")} />
+      <h3>Depuis l’ouverture</h3>
       <p className="nv-hint">Chiffres mesurés sur NOLVA uniquement (aucune estimation).</p>
       <div className="nv-stats">
         <div className="nv-stat">

@@ -368,7 +368,7 @@ const CreateEventForm = () => {
         referenced: draftEvent.is_referenced || undefined,
       });
       showSuccessToast(res.data?.message || "Evenement soumis a validation admin.");
-      router.push("/user-dashboard");
+      router.push("/user-dashboard?tab=events");
     } catch (err: any) {
       showErrorToast(err.response?.data?.message || "Erreur lors de la soumission");
     } finally {

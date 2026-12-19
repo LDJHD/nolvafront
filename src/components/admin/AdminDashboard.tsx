@@ -4,6 +4,7 @@ import { useSelector } from "react-redux";
 import { RootState } from "@/store";
 import Link from "next/link";
 import { adminApi } from "@/lib/api";
+import { statsApi } from "@/lib/stats";
 import AdminCatalogTab from "./AdminCatalogTab";
 import AdminDirectoryEvents from "./AdminDirectoryEvents";
 import AdminDirectoryProviders from "./AdminDirectoryProviders";
@@ -13,11 +14,13 @@ import AdminPayoutsPanel from "./AdminPayoutsPanel";
 import AdminUsersDirectory from "./AdminUsersDirectory";
 import { showErrorToast, showSuccessToast } from "../toast-popup/Toastify";
 import { Col, Form, Row } from "react-bootstrap";
-import AdminHomeMetrics from "./AdminHomeMetrics";
+import { AdminOverview, AdminTraffic } from "./AdminOverview";
+import { DashShell, type NavGroup, useTab } from "../dashkit/kit";
 import { PAYOUT_METHOD_OPTIONS, payoutDestinationHint } from "@/lib/payoutMethods";
 
 type Tab =
   | "overview"
+  | "traffic"
   | "transactions"
   | "disputes"
   | "commissions"
@@ -27,6 +30,20 @@ type Tab =
   | "providers"
   | "quotes"
   | "catalog";
+
+const TITLES: Record<Tab, [string, string]> = {
+  overview: ["Vue d’ensemble", "L’activité de NOLVA en un coup d’œil."],
+  traffic: ["Fréquentation du site", "Nombre de visites par jour, par semaine ou sur la période de votre choix."],
+  transactions: ["Transactions", "Tous les paiements passés sur la plateforme."],
+  disputes: ["Litiges", "Paiements contestés à arbitrer."],
+  commissions: ["Commissions", "Taux prélevés sur les billets et les prestations."],
+  payouts: ["Reversements", "Sommes à envoyer aux prestataires."],
+  events: ["Événements", "Validation et mise en avant."],
+  members: ["Adhérents", "Participants et prestataires inscrits."],
+  providers: ["Prestataires", "Vérification et suivi des profils."],
+  quotes: ["Devis", "Demandes et échanges entre clients et prestataires."],
+  catalog: ["Catalogue", "Types d’événements et métiers proposés."],
+};
 
 const statusLabels: Record<string, string> = {
   pending: "En attente",
@@ -40,9 +57,10 @@ const statusLabels: Record<string, string> = {
 const AdminDashboard = () => {
   const user = useSelector((state: RootState) => state.auth.user);
   const isAuthenticated = useSelector((state: RootState) => state.auth.isAuthenticated);
-  const [tab, setTab] = useState<Tab>("overview");
+  const [tab, go] = useTab(Object.keys(TITLES), "overview") as unknown as readonly [Tab, (t: string) => void];
+  const setTab = (t: Tab) => go(t);
+  const [todo, setTodo] = useState<any>(null);
   const [loading, setLoading] = useState(true);
-  const [stats, setStats] = useState<any>(null);
   const [transactions, setTransactions] = useState<any[]>([]);
   const [payouts, setPayouts] = useState<any[]>([]);
   const [commissions, setCommissions] = useState<any[]>([]);
@@ -72,19 +90,17 @@ const AdminDashboard = () => {
   const [refundDestination, setRefundDestination] = useState("");
   const [contactingOrganizer, setContactingOrganizer] = useState(false);
   const [refundingClient, setRefundingClient] = useState(false);
-  const [membersStats, setMembersStats] = useState<{ total_users: number; recent_users: number } | null>(null);
 
   const loadData = useCallback(async () => {
     setLoading(true);
+    const day = new Date().toISOString().slice(0, 10);
     try {
-      const [statsRes, txRes, commRes, payRes, memRes] = await Promise.allSettled([
-        adminApi.commissionStats(),
+      const [txRes, commRes, payRes, todoRes] = await Promise.allSettled([
         adminApi.transactions({ status: statusFilter || undefined, limit: 100 }),
         adminApi.listCommissions(),
         adminApi.payouts({ limit: 100 }),
-        adminApi.membersStats(),
+        statsApi.admin({ from: day, to: day }),
       ]);
-      if (statsRes.status === "fulfilled") setStats(statsRes.value.data);
       if (txRes.status === "fulfilled") {
         const d = txRes.value.data;
         setTransactions(d?.data || d || []);
@@ -94,7 +110,7 @@ const AdminDashboard = () => {
         const d = payRes.value.data;
         setPayouts(d?.data || d || []);
       }
-      if (memRes.status === "fulfilled") setMembersStats(memRes.value.data);
+      if (todoRes.status === "fulfilled") setTodo(todoRes.value.data.todo);
     } finally {
       setLoading(false);
     }
@@ -270,97 +286,52 @@ const AdminDashboard = () => {
     }
   };
 
+  const nav: NavGroup[] = [
+    {
+      title: "Pilotage",
+      items: [
+        { key: "overview", label: "Vue d’ensemble", icon: "fi-rr-apps" },
+        { key: "traffic", label: "Fréquentation", icon: "fi-rr-chart-line-up" },
+      ],
+    },
+    {
+      title: "Contenus et membres",
+      items: [
+        { key: "events", label: "Événements", icon: "fi-rr-calendar", badge: todo?.events_pending },
+        { key: "members", label: "Adhérents", icon: "fi-rr-users" },
+        { key: "providers", label: "Prestataires", icon: "fi-rr-briefcase", badge: todo?.providers_pending },
+        { key: "quotes", label: "Devis", icon: "fi-rr-inbox" },
+        { key: "catalog", label: "Catalogue", icon: "fi-rr-list" },
+      ],
+    },
+    {
+      title: "Finances",
+      items: [
+        { key: "transactions", label: "Transactions", icon: "fi-rr-credit-card" },
+        { key: "payouts", label: "Reversements", icon: "fi-rr-coins", badge: todo?.payouts_pending },
+        { key: "disputes", label: "Litiges", icon: "fi-rr-exclamation", badge: todo?.disputes },
+        { key: "commissions", label: "Commissions", icon: "fi-rr-percentage" },
+      ],
+    },
+  ];
+
   return (
-    <section className="gi-vendor-dashboard padding-tb-40">
-      <div className="container">
-        <div className="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
-          <div>
-            <h2 style={{ margin: 0 }}>Administration NOLVA</h2>
-            <p style={{ color: "#666", margin: 0 }}>Bonjour {user?.firstName}</p>
-          </div>
-          <Link href="/home" className="gi-btn-2">Retour au site</Link>
-        </div>
-
-        <ul className="nav nav-tabs mb-4 flex-wrap">
-          {(
-            [
-              ["overview", "Vue d'ensemble"],
-              ["transactions", "Transactions"],
-              ["disputes", "Litiges"],
-              ["commissions", "Commissions"],
-              ["payouts", "Reversements"],
-              ["events", "Événements"],
-              ["members", "Adherents"],
-              ["providers", "Prestataires"],
-              ["quotes", "Devis"],
-              ["catalog", "Catalogue"],
-            ] as [Tab, string][]
-          ).map(([id, label]) => (
-            <li className="nav-item" key={id}>
-              <button
-                type="button"
-                className={`nav-link ${tab === id ? "active" : ""}`}
-                onClick={() => setTab(id)}
-              >
-                {label}
-                {id === "disputes" && disputed.length > 0 && (
-                  <span className="badge bg-danger ms-1">{disputed.length}</span>
-                )}
-              </button>
-            </li>
-          ))}
-        </ul>
-
-        {loading && tab === "overview" ? (
-          <p>Chargement...</p>
+    <DashShell
+      space="Administration NOLVA"
+      name={`${user?.firstName || ""} ${user?.lastName || ""}`.trim() || "Administrateur"}
+      avatar={(user as any)?.avatar}
+      nav={nav}
+      active={tab}
+      onSelect={go}
+      title={TITLES[tab][0]}
+      sub={TITLES[tab][1]}
+    >
+        {tab === "overview" && <AdminOverview go={go} />}
+        {tab === "traffic" && <AdminTraffic />}
+        {loading && ["transactions", "disputes", "commissions"].includes(tab) ? (
+          <p className="dk-empty">Chargement…</p>
         ) : (
           <>
-            {tab === "overview" && (
-              <Row>
-                <Col md={4} className="mb-3">
-                  <div className="gi-vendor-dashboard-sort-card">
-                    <h5>Volume total</h5>
-                    <h3 style={{ color: "#E31E24" }}>{formatMoney(stats?.total_volume || 0)}</h3>
-                  </div>
-                </Col>
-                <Col md={4} className="mb-3">
-                  <div className="gi-vendor-dashboard-sort-card">
-                    <h5>Commissions NOLVA</h5>
-                    <h3>{formatMoney(stats?.total_commissions || 0)}</h3>
-                  </div>
-                </Col>
-                <Col md={4} className="mb-3">
-                  <div className="gi-vendor-dashboard-sort-card">
-                    <h5>Transactions</h5>
-                    <h3>{stats?.total_transactions ?? transactions.length}</h3>
-                  </div>
-                </Col>
-                <Col md={6} className="mb-3">
-                  <div className="gi-vendor-dashboard-sort-card">
-                    <h5>Utilisateurs inscrits</h5>
-                    <h3>{membersStats?.total_users ?? "—"}</h3>
-                  </div>
-                </Col>
-                <Col md={6} className="mb-3">
-                  <div className="gi-vendor-dashboard-sort-card">
-                    <h5>Inscriptions (7 jours)</h5>
-                    <h3>{membersStats?.recent_users ?? "—"}</h3>
-                  </div>
-                </Col>
-                <Col md={12}>
-                  <div className="gi-vendor-dashboard-card p-4">
-                    <h5>Paiements sécurisés FedaPay</h5>
-                    <p style={{ color: "#666", marginBottom: 0 }}>
-                      Les prestations validées restent en attente jusqu&apos;au reversement FedaPay
-                      manuel depuis l&apos;onglet Reversements.
-                    </p>
-                  </div>
-                </Col>
-              </Row>
-            )}
-
-            {tab === "overview" && <AdminHomeMetrics />}
-
             {tab === "transactions" && (
               <div className="gi-vendor-dashboard-card">
                 <div className="gi-vendor-card-header d-flex flex-wrap gap-2 align-items-center">
@@ -887,8 +858,7 @@ const AdminDashboard = () => {
             </div>
           </div>
         )}
-      </div>
-    </section>
+    </DashShell>
   );
 };
 

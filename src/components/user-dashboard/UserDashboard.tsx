@@ -7,7 +7,9 @@ import ReservationPaymentActions from "./ReservationPaymentActions";
 import { downloadPaymentProof } from "@/lib/downloadPaymentProof";
 import { downloadRegistrationsPdf } from "@/lib/downloadRegistrationsPdf";
 import Link from "next/link";
-import VendorSidebar from "../vendor-sidebar/VendorSidebar";
+import { ClientOverview, OrganizerStats } from "./UserOverview";
+import { money } from "../dashkit/charts";
+import { DashShell, type NavGroup, Pager, useTab } from "../dashkit/kit";
 import { Col, Form, Modal, Row } from "react-bootstrap";
 import { emptyTicketRow, type TicketDraft } from "@/lib/eventPublishGuide";
 import EventLocationMap from "@/components/events/EventLocationMap";
@@ -29,14 +31,11 @@ const UserDashboard = () => {
   const [quoteRequests, setQuoteRequests] = useState<any[]>([]);
   const [tickets, setTickets] = useState<any[]>([]);
   const [myEvents, setMyEvents] = useState<any[]>([]);
-  const [activeTab, setActiveTab] = useState("reservations");
+  const [activeTab, setActiveTab] = useTab(["overview", "reservations", "quotes", "tickets", "events", "organizer"], "overview");
+  const [metas, setMetas] = useState<Record<string, any>>({});
+  const [pages, setPages] = useState({ reservations: 1, quotes: 1, tickets: 1, events: 1 });
   const [resend, setResend] = useState<{ id: number; ok: boolean; msg: string } | null>(null);
   const [resending, setResending] = useState<number | null>(null);
-  // Accès direct à un onglet (ex. « Mes billets » depuis le menu : ?tab=tickets)
-  useEffect(() => {
-    const tab = new URLSearchParams(window.location.search).get("tab");
-    if (tab && ["reservations", "quotes", "tickets", "events"].includes(tab)) setActiveTab(tab);
-  }, []);
   const resendTicket = async (t: any) => {
     setResending(t.id);
     setResend(null);
@@ -86,10 +85,10 @@ const UserDashboard = () => {
     setLoading(true);
     try {
       const [resRes, qRes, tRes, eRes] = await Promise.allSettled([
-        reservationsApi.myReservations({ limit: 20 }),
-        quoteRequestsApi.myRequests({ limit: 20 }),
-        eventsApi.myTickets({ limit: 20 }),
-        eventsApi.myEvents({ limit: 20 }),
+        reservationsApi.myReservations({ page: pages.reservations }),
+        quoteRequestsApi.myRequests({ page: pages.quotes }),
+        eventsApi.myTickets({ page: pages.tickets }),
+        eventsApi.myEvents({ page: pages.events }),
       ]);
       if (resRes.status === "fulfilled") {
         const d = resRes.value.data;
@@ -107,6 +106,8 @@ const UserDashboard = () => {
         const d = eRes.value.data;
         setMyEvents(Array.isArray(d) ? d : d?.data || []);
       }
+      const metaOf = (r: any) => (r.status === "fulfilled" ? r.value.data?.meta : null);
+      setMetas({ reservations: metaOf(resRes), quotes: metaOf(qRes), tickets: metaOf(tRes), events: metaOf(eRes) });
     } catch {
       // silent
     } finally {
@@ -116,7 +117,7 @@ const UserDashboard = () => {
 
   useEffect(() => {
     fetchData();
-  }, [isAuthenticated]);
+  }, [isAuthenticated, pages]);
 
   // Arrêt de la caméra au démontage. Passe par une référence : le premier rendu peut sortir
   // plus haut (utilisateur pas encore authentifié) avant la déclaration de stopQrCamera.
@@ -141,6 +142,12 @@ const UserDashboard = () => {
       cancelled: "Annulée",
       accepted: "Acceptée",
       rejected: "Refusée",
+      declined: "Refusée",
+      negotiating: "En discussion",
+      paid: "Payée",
+      upcoming: "À venir",
+      ongoing: "En cours",
+      disputed: "En litige",
     };
     return map[status] || status;
   };
@@ -161,8 +168,8 @@ const UserDashboard = () => {
   const isApprovedValue = (event: any) => Boolean(event.isApproved ?? event.is_approved);
 
   const eventValidationLabel = (event: any) => {
-    if (event.status === "cancelled") return "Annule";
-    return isApprovedValue(event) ? "Valide par l'admin" : "En attente admin";
+    if (event.status === "cancelled") return "Annulé";
+    return isApprovedValue(event) ? "Validé" : "En attente de validation";
   };
 
   const formatLocalDateForApi = (local: string) => {
@@ -528,103 +535,59 @@ const UserDashboard = () => {
     }
   };
 
+  const count = (k: string) => Number(metas[k]?.total || 0);
+  const nav: NavGroup[] = [
+    {
+      title: "Mon espace",
+      items: [
+        { key: "overview", label: "Vue d’ensemble", icon: "fi-rr-apps" },
+        { key: "tickets", label: "Mes billets", icon: "fi-rr-ticket" },
+        { key: "reservations", label: "Mes réservations", icon: "fi-rr-calendar-check", badge: untreatedCount },
+        { key: "quotes", label: "Mes demandes de devis", icon: "fi-rr-inbox" },
+        { key: "requests", label: "Salles et location", icon: "fi-rr-building", href: "/mes-demandes" },
+      ],
+    },
+    {
+      title: "Organisateur",
+      items: [
+        { key: "events", label: "Mes événements", icon: "fi-rr-calendar" },
+        { key: "organizer", label: "Ventes et audience", icon: "fi-rr-chart-line-up" },
+        { key: "create", label: "Publier un événement", icon: "fi-rr-plus", href: "/evenements/creer" },
+      ],
+    },
+    {
+      title: "Mon compte",
+      items: [
+        ...(user?.role === "provider" ? [{ key: "pro", label: "Espace prestataire", icon: "fi-rr-briefcase", href: "/vendor-dashboard" }] : []),
+        { key: "notifications", label: "Notifications", icon: "fi-rr-bell", href: "/notifications" },
+        { key: "profile", label: "Mon profil", icon: "fi-rr-user", href: "/user-profile" },
+      ],
+    },
+  ];
+  const titles: Record<string, [string, string]> = {
+    overview: [`Bonjour ${user?.firstName || ""}`, "Vos sorties, vos demandes et vos dépenses."],
+    tickets: ["Mes billets", `${count("tickets")} billet(s). Présentez le code QR à l’entrée.`],
+    reservations: ["Mes réservations", `${count("reservations")} réservation(s) de prestataires.`],
+    quotes: ["Mes demandes de devis", `${count("quotes")} demande(s) envoyée(s).`],
+    events: ["Mes événements", `${count("events")} événement(s) créé(s).`],
+    organizer: ["Ventes et audience", "Vues, billets et revenus de vos événements."],
+  };
+  const pager = (k: "reservations" | "quotes" | "tickets" | "events") => <Pager meta={metas[k]} onPage={(n) => setPages((p) => ({ ...p, [k]: n }))} />;
+
   return (
     <>
-    <section className="gi-vendor-dashboard padding-tb-40">
-      <div className="container">
-        <Row className="mb-minus-24px">
-          <Col lg={3} md={12} className="mb-24">
-            <div className="gi-sidebar-wrap gi-border-box gi-sticky-sidebar">
-              <div className="gi-vendor-block-items">
-                <div style={{ padding: "20px", textAlign: "center", borderBottom: "1px solid #eee" }}>
-                  <div className="nolva-provider-avatar" style={{ width: "70px", height: "70px", fontSize: "28px", margin: "0 auto 10px" }}>
-                    <span className="nolva-provider-initials">
-                      {(user?.firstName || "U").charAt(0).toUpperCase()}
-                    </span>
-                  </div>
-                  <h6 style={{ margin: 0 }}>{user?.firstName} {user?.lastName}</h6>
-                  <small style={{ color: "#999" }}>{user?.email}</small>
-                </div>
-                <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>
-                  <li>
-                    <a
-                      href="#"
-                      onClick={(e) => { e.preventDefault(); setActiveTab("reservations"); }}
-                      style={{ display: "block", padding: "12px 20px", background: activeTab === "reservations" ? "var(--nolva-red-glow)" : "transparent", color: activeTab === "reservations" ? "var(--nolva-primary)" : "#333", fontWeight: activeTab === "reservations" ? 600 : 400, borderLeft: activeTab === "reservations" ? "3px solid var(--nolva-primary)" : "3px solid transparent" }}
-                    >
-                      Mes Réservations
-                      {untreatedCount > 0 && <span className="nolva-sidebar-alert">{untreatedCount}</span>}
-                    </a>
-                  </li>
-                  <li>
-                    <a
-                      href="#"
-                      onClick={(e) => { e.preventDefault(); setActiveTab("quotes"); }}
-                      style={{ display: "block", padding: "12px 20px", background: activeTab === "quotes" ? "var(--nolva-red-glow)" : "transparent", color: activeTab === "quotes" ? "var(--nolva-primary)" : "#333", fontWeight: activeTab === "quotes" ? 600 : 400, borderLeft: activeTab === "quotes" ? "3px solid var(--nolva-primary)" : "3px solid transparent" }}
-                    >
-                      Mes Demandes de devis
-                    </a>
-                  </li>
-                  <li>
-                    <a
-                      href="#"
-                      onClick={(e) => { e.preventDefault(); setActiveTab("tickets"); }}
-                      style={{ display: "block", padding: "12px 20px", background: activeTab === "tickets" ? "var(--nolva-red-glow)" : "transparent", color: activeTab === "tickets" ? "var(--nolva-primary)" : "#333", fontWeight: activeTab === "tickets" ? 600 : 400, borderLeft: activeTab === "tickets" ? "3px solid var(--nolva-primary)" : "3px solid transparent" }}
-                    >
-                      Mes Billets
-                    </a>
-                  </li>
-                  <li>
-                    <a
-                      href="#"
-                      onClick={(e) => { e.preventDefault(); setActiveTab("events"); }}
-                      style={{ display: "block", padding: "12px 20px", background: activeTab === "events" ? "var(--nolva-red-glow)" : "transparent", color: activeTab === "events" ? "var(--nolva-primary)" : "#333", fontWeight: activeTab === "events" ? 600 : 400, borderLeft: activeTab === "events" ? "3px solid var(--nolva-primary)" : "3px solid transparent" }}
-                    >
-                      Mes Evenements
-                    </a>
-                  </li>
-                  <li>
-                    <Link
-                      href="/user-profile"
-                      style={{ display: "block", padding: "12px 20px", color: "#333" }}
-                    >
-                      Mon Profil
-                    </Link>
-                  </li>
-                </ul>
-              </div>
-            </div>
-          </Col>
-
-          <Col lg={9} md={12} className="mb-24">
-            {/* Résumé */}
-            <Row className="mb-4">
-              <Col md={4} className="mb-3">
-                <div className="gi-vendor-dashboard-sort-card">
-                  <h5>Réservations</h5>
-                  <h3 style={{ color: "var(--nolva-red, var(--nolva-primary))" }}>{loading ? "..." : reservations.length}</h3>
-                </div>
-              </Col>
-              <Col md={4} className="mb-3">
-                <div className="gi-vendor-dashboard-sort-card">
-                  <h5>Demandes de devis</h5>
-                  <h3>{loading ? "..." : quoteRequests.length}</h3>
-                </div>
-              </Col>
-              <Col md={4} className="mb-3">
-                <div className="gi-vendor-dashboard-sort-card">
-                  <h5>Billets</h5>
-                  <h3>{loading ? "..." : tickets.length}</h3>
-                </div>
-              </Col>
-              <Col md={4} className="mb-3">
-                <div className="gi-vendor-dashboard-sort-card">
-                  <h5>Evenements crees</h5>
-                  <h3>{loading ? "..." : myEvents.length}</h3>
-                </div>
-              </Col>
-            </Row>
-
+    <DashShell
+      space={user?.role === "provider" ? "Espace client" : "Participant"}
+      name={`${user?.firstName || ""} ${user?.lastName || ""}`.trim()}
+      avatar={(user as any)?.avatar}
+      nav={nav}
+      active={activeTab}
+      onSelect={setActiveTab}
+      title={titles[activeTab][0]}
+      sub={titles[activeTab][1]}
+    >
+            {activeTab === "overview" && <ClientOverview go={setActiveTab} pendingBookings={untreatedCount} />}
+            {activeTab === "organizer" && <OrganizerStats go={setActiveTab} />}
             {/* Contenu selon tab */}
             {activeTab === "reservations" && (
               <div className="gi-vendor-dashboard-card">
@@ -656,14 +619,14 @@ const UserDashboard = () => {
                           {reservations.map((r: any, i: number) => (
                             <tr key={i}>
                               <td>{r.provider?.businessName || r.service_provider?.business_name || "Prestataire"}</td>
-                              <td>{(r.total_amount ?? r.totalAmount)?.toLocaleString()} FCFA</td>
-                              <td>{(r.deposit_amount ?? r.depositAmount)?.toLocaleString()} FCFA</td>
+                              <td>{money(Number(r.total_amount ?? r.totalAmount ?? 0))}</td>
+                              <td>{money(Number(r.deposit_amount ?? r.depositAmount ?? 0))}</td>
                               <td>
-                                <span className="nolva-status-badge">{paymentLabel(r.payment_status || r.paymentStatus)}</span>
+                                <span className={`dk-tag is-${r.payment_status || r.paymentStatus}`}>{paymentLabel(r.payment_status || r.paymentStatus)}</span>
                               </td>
                               <td>
                                 {r.status === "pending" && <i className="fi fi-rr-exclamation text-danger me-1" title="Réservation non traitée"></i>}
-                                <span className="nolva-status-badge">{statusLabel(r.status)}</span>
+                                <span className={`dk-tag is-${r.status}`}>{statusLabel(r.status)}</span>
                               </td>
                               <td>
                                 <ReservationPaymentActions reservation={r} onUpdated={fetchData} />
@@ -674,7 +637,7 @@ const UserDashboard = () => {
                                     className="btn btn-outline-primary btn-sm mt-1"
                                     onClick={() => downloadReservationProof(r)}
                                   >
-                                    Telecharger
+                                    Télécharger
                                   </button>
                                 )}
                               </td>
@@ -721,10 +684,10 @@ const UserDashboard = () => {
                             <tr key={q.id}>
                               <td>{q.eventType || q.event_type}</td>
                               <td>{q.eventDate || q.event_date ? new Date(q.eventDate || q.event_date).toLocaleDateString("fr-FR") : "-"}</td>
-                              <td>{(q.proposedPrice ?? q.proposed_price ?? q.budget) ? `${Number(q.proposedPrice ?? q.proposed_price ?? q.budget).toLocaleString()} FCFA` : "-"}</td>
+                              <td>{(q.proposedPrice ?? q.proposed_price ?? q.budget) ? money(Number(q.proposedPrice ?? q.proposed_price ?? q.budget)) : "-"}</td>
                               <td>{q.location || "-"}</td>
                               <td>
-                                <span className="nolva-status-badge">{statusLabel(q.status)}</span>
+                                <span className={`dk-tag is-${q.status}`}>{statusLabel(q.status)}</span>
                                 <Link href={`/devis/${q.id}`} className="d-block small mt-1">Voir / discuter</Link>
                               </td>
                             </tr>
@@ -782,7 +745,7 @@ const UserDashboard = () => {
                               <td>
                                 <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
                                   <button type="button" className="btn btn-outline-primary btn-sm" onClick={() => downloadTicket(t)}>
-                                    Telecharger
+                                    Télécharger
                                   </button>
                                   {["valid", "upcoming", "used"].includes(t.status) && (
                                     <button type="button" className="btn btn-outline-secondary btn-sm" disabled={resending === t.id} onClick={() => resendTicket(t)}>
@@ -809,9 +772,9 @@ const UserDashboard = () => {
             {activeTab === "events" && (
               <div className="gi-vendor-dashboard-card">
                 <div className="gi-vendor-card-header">
-                  <h5>Mes Evenements</h5>
+                  <h5>Mes événements</h5>
                   <div className="gi-header-btn">
-                    <Link className="gi-btn-2" href="/evenements/creer">Publier un evenement</Link>
+                    <Link className="gi-btn-2" href="/evenements/creer">Publier un événement</Link>
                   </div>
                 </div>
                 <div className="gi-vendor-card-body">
@@ -820,14 +783,14 @@ const UserDashboard = () => {
                       <p style={{ padding: "20px" }}>Chargement...</p>
                     ) : myEvents.length === 0 ? (
                       <div style={{ padding: "30px", textAlign: "center" }}>
-                        <p style={{ color: "#999", marginBottom: "15px" }}>Aucun evenement cree pour le moment.</p>
-                        <Link href="/evenements/creer" className="gi-btn-1">Publier un evenement</Link>
+                        <p style={{ color: "#999", marginBottom: "15px" }}>Aucun événement créé pour le moment.</p>
+                        <Link href="/evenements/creer" className="gi-btn-1">Publier un événement</Link>
                       </div>
                     ) : (
                       <table className="table gi-vender-table">
                         <thead>
                           <tr>
-                            <th>Evenement</th>
+                            <th>Événement</th>
                             <th>Date</th>
                             <th>Ville</th>
                             <th>Validation</th>
@@ -849,10 +812,10 @@ const UserDashboard = () => {
                               <td>{eventDateValue(event) ? new Date(eventDateValue(event)).toLocaleDateString("fr-FR") : "-"}</td>
                               <td>{event.city || "-"}</td>
                               <td>
-                                <span className="nolva-status-badge">{eventValidationLabel(event)}</span>
+                                <span className="dk-tag">{eventValidationLabel(event)}</span>
                               </td>
                               <td>
-                                <span className="nolva-status-badge">{statusLabel(event.status)}</span>
+                                <span className={`dk-tag is-${event.status}`}>{statusLabel(event.status)}</span>
                               </td>
                               <td>
                                 <div className="d-flex gap-2 flex-wrap">
@@ -902,7 +865,7 @@ const UserDashboard = () => {
                                     className="btn btn-outline-secondary btn-sm"
                                     onClick={() => void downloadEventSales(event)}
                                   >
-                                    Telecharger ventes
+                                    Télécharger les ventes
                                   </button>
                                   <button
                                     type="button"
@@ -931,10 +894,11 @@ const UserDashboard = () => {
                 </div>
               </div>
             )}
-          </Col>
-        </Row>
-      </div>
-    </section>
+            {activeTab === "reservations" && pager("reservations")}
+            {activeTab === "quotes" && pager("quotes")}
+            {activeTab === "tickets" && pager("tickets")}
+            {activeTab === "events" && pager("events")}
+    </DashShell>
 
     <Modal show={Boolean(editingEvent)} onHide={() => setEditingEvent(null)} size="lg" centered>
       <Modal.Header closeButton>

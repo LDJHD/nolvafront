@@ -1,18 +1,6 @@
-import Breadcrumb from '@/components/breadcrumb/Breadcrumb'
-import VendorUpload from '@/components/vendor/VendorUpload'
+import { redirect } from "next/navigation";
 
-
-
-const page = () => {
-    return (
-        <>
-
-
-            <Breadcrumb title={"Uploads"} />
-            <VendorUpload />
-
-        </>
-    )
+// Ancienne page du modèle : remplacée par l'onglet du tableau de bord prestataire
+export default function Page() {
+  redirect("/vendor-dashboard?tab=quotes");
 }
-
-export default page

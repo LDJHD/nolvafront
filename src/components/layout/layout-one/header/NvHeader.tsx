@@ -129,6 +129,9 @@ export default function NvHeader() {
                         <i className="fi fi-rr-ticket" aria-hidden="true" /> Mes billets
                       </Link>
                       <Link href="/user-dashboard" role="menuitem">
+                        <i className="fi fi-rr-apps" aria-hidden="true" /> Mon espace
+                      </Link>
+                      <Link href="/user-dashboard?tab=reservations" role="menuitem">
                         <i className="fi fi-rr-calendar" aria-hidden="true" /> Mes réservations
                       </Link>
                       <Link href="/user-profile" role="menuitem">

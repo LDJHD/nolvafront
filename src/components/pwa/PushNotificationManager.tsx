@@ -89,7 +89,7 @@ const PushNotificationManager = () => {
         onClick={subscribed ? unsubscribe : subscribe}
         disabled={loading}
       >
-        <i className={subscribed ? "fi fi-rr-bell" : "fi fi-rr-bell-slash"}></i>
+        <i className={subscribed ? "fi fi-rr-bell" : "fi fi-rr-bell"}></i>
         {loading ? "..." : subscribed ? "Notifications activées" : "Activer les notifications"}
       </button>
     </div>

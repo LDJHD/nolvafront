@@ -6,6 +6,7 @@ import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { apiError, frDate, myVenueApi } from "@/lib/marketplace";
 import { useRequireAuth } from "../../useRequireAuth";
 import { Toast } from "../fields";
+import { VenueInsights } from "../Insights";
 import VenueForm from "./VenueForm";
 import SpaceEditor from "./SpaceEditor";
 import { MissingList, PackagesTab, PublishBadge, SpacesTab, publishSpace } from "./SpacesTabs";
@@ -25,6 +26,19 @@ const TABS: [string, string][] = [
   ["statistiques", "Statistiques"],
   ["parametres", "Paramètres"],
 ];
+
+const ICONS: Record<string, string> = {
+  tableau: "fi-rr-apps",
+  etablissement: "fi-rr-building",
+  salles: "fi-rr-home",
+  formules: "fi-rr-tags",
+  agenda: "fi-rr-calendar",
+  demandes: "fi-rr-inbox",
+  promotions: "fi-rr-badge-percent",
+  messages: "fi-rr-bell",
+  statistiques: "fi-rr-chart-line-up",
+  parametres: "fi-rr-settings",
+};
 
 const STEPS: [string, string][] = [
   ["Mon établissement", "Nom, catégorie, contacts, logo"],
@@ -168,6 +182,7 @@ function Dashboard() {
         <nav className="nv-dash-menu" aria-label="Menu de gestion">
           {TABS.map(([k, label]) => (
             <button key={k} type="button" className={tab === k ? "is-active" : ""} aria-current={tab === k ? "page" : undefined} onClick={() => go(k)}>
+              <i className={`fi ${ICONS[k]}`} aria-hidden="true" />
               {label}
               {k === "demandes" && openRequests > 0 && <span className="nv-count">{openRequests}</span>}
             </button>
@@ -279,6 +294,8 @@ function Overview({
           </button>
         </div>
       )}
+      <VenueInsights onRequests={() => go("demandes")} />
+      <h2 style={{ margin: "22px 0 10px", fontSize: 20, fontWeight: 800 }}>Situation actuelle</h2>
       <div className="nv-stats">
         <button type="button" className="nv-stat" onClick={() => go("salles")}>
           <span>Salles publiées</span>

@@ -1,13 +1,11 @@
-import AdminDashboard from '@/components/admin/AdminDashboard'
-import Breadcrumb from '@/components/breadcrumb/Breadcrumb'
+import { Suspense } from "react";
+import AdminDashboard from "@/components/admin/AdminDashboard";
 
-const page = () => {
+// Suspense : l'onglet affiché est lu dans l'adresse (?tab=…)
+export default function Page() {
   return (
-    <>
-      <Breadcrumb title="Administration NOLVA" />
+    <Suspense fallback={null}>
       <AdminDashboard />
-    </>
-  )
+    </Suspense>
+  );
 }
-
-export default page

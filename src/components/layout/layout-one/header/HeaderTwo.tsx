@@ -116,7 +116,7 @@ function HeaderTwo() {
                           </Link>
                         </li>
                         <li>
-                          <Link className="dropdown-item" href="/user-dashboard">
+                          <Link className="dropdown-item" href="/user-dashboard?tab=reservations">
                             Mes Réservations
                           </Link>
                         </li>

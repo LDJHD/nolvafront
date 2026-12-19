@@ -1,16 +1,6 @@
-import Breadcrumb from '@/components/breadcrumb/Breadcrumb'
-import VandorSettingEdit from '@/components/profile-Edit/VandorSettingEdit'
+import { redirect } from "next/navigation";
 
-const page = () => {
-    return (
-        <>
-
-
-            <Breadcrumb title={"Vendor Setting"} />
-            <VandorSettingEdit />
-
-        </>
-    )
+// Ancienne page du modèle : remplacée par l'onglet du tableau de bord prestataire
+export default function Page() {
+  redirect("/vendor-dashboard?tab=profile");
 }
-
-export default page

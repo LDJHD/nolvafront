@@ -1,15 +1,15 @@
-import Breadcrumb from "@/components/breadcrumb/Breadcrumb";
+import { Suspense } from "react";
 import UserDashboard from "@/components/user-dashboard/UserDashboard";
 
 export const metadata = {
   title: "Mon Espace | NOLVA",
 };
 
-export default function UserDashboardPage() {
+// Suspense : l'onglet affiché est lu dans l'adresse (?tab=…)
+export default function Page() {
   return (
-    <>
-      <Breadcrumb title="Mon Espace" />
+    <Suspense fallback={null}>
       <UserDashboard />
-    </>
+    </Suspense>
   );
 }

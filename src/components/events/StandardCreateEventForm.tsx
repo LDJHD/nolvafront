@@ -131,7 +131,7 @@ const StandardCreateEventForm = () => {
             ? "Evenement reference soumis. Il sera visible apres validation, sans billets ni inscriptions."
             : "Evenement publie avec succes. Il sera visible apres validation par l'administration.")
       );
-      router.push("/user-dashboard");
+      router.push("/user-dashboard?tab=events");
     } catch (err: any) {
       showErrorToast(
         err.response?.data?.errors?.[0]?.message ||

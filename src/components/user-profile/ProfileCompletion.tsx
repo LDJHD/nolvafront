@@ -15,11 +15,10 @@ const ProfileCompletion = ({ provider }: Props) => {
     { label: "Type d'activité", done: !!provider.type && provider.type !== "autre", bonus: 10 },
     { label: "Ville", done: !!provider.city, bonus: 10 },
     { label: "Description", done: !!provider.description, bonus: 15 },
-    { label: "Photo/Logo", done: !!provider.profilePhoto, bonus: 10 },
+    { label: "Photo/Logo", done: !!provider.profilePhoto, bonus: 15 },
     { label: "Au moins 1 offre", done: (provider.offers?.length || 0) > 0, bonus: 15 },
     { label: "Disponibilités", done: (provider.availabilities?.length || 0) > 0, bonus: 10 },
-    { label: "Vidéo de présentation", done: !!provider.videoUrl, bonus: 10 },
-    { label: "Photos de réalisations", done: (provider.photos?.length || 0) > 0, bonus: 10 },
+    { label: "Photos de réalisations", done: (provider.photos?.length || 0) > 0, bonus: 15 },
   ];
 
   items.forEach((item) => {

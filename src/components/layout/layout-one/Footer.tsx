@@ -186,7 +186,7 @@ function Footer() {
                             <Link href="/register">Inscription</Link>
                           </li>
                           <li className="gi-footer-link">
-                            <Link href="/user-dashboard">Mes Réservations</Link>
+                            <Link href="/user-dashboard?tab=reservations">Mes Réservations</Link>
                           </li>
                           <li className="gi-footer-link">
                             <Link href="/mes-demandes">Mes demandes</Link>

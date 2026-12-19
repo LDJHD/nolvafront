@@ -723,7 +723,7 @@ const ProviderProfileForm = () => {
           </div>
         </div>
 
-        <PayoutMessagesPanel />
+
 
         <div className="gi-vendor-dashboard-card mb-4 p-4">
           <h5 className="mb-3">Réseaux sociaux</h5>
@@ -747,6 +747,9 @@ const ProviderProfileForm = () => {
           {saving ? "Enregistrement..." : "Enregistrer le profil prestataire"}
         </button>
       </Form>
+
+      {/* Hors du formulaire du profil : envoyer un message ne doit pas enregistrer le profil */}
+      <PayoutMessagesPanel />
     </div>
   );
 };
