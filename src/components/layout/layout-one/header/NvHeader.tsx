@@ -9,7 +9,6 @@ import { initFromStorage, logout } from "@/store/reducers/authSlice";
 import { accountDisplayName } from "@/lib/accountDisplay";
 import { roleHome, roleHomeLabel } from "@/lib/roleHome";
 import NotificationBell from "@/components/notifications/NotificationBell";
-import MobileManuSidebar from "@/components/model/MobileManuSidebar";
 import BottomNavMobile from "@/components/model/BottomNavMobile";
 
 const NAV = [
@@ -20,6 +19,7 @@ const NAV = [
 
 /**
  * En-tête de la refonte : Logo | Événements, Salles, Prestataires | accès compte.
+ * Sur mobile : logo + icône de compte, la navigation est dans la barre du bas.
  * Pas de recherche dans l'en-tête : elle se trouve dans le bandeau d'accueil.
  */
 export default function NvHeader() {
@@ -28,9 +28,7 @@ export default function NvHeader() {
   const pathname = usePathname() || "/";
   const isAuthenticated = useSelector((s: RootState) => s.auth.isAuthenticated);
   const user: any = useSelector((s: RootState) => s.auth.user);
-  const [menuOpen, setMenuOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
-  const [activeMainMenu, setActiveMainMenu] = useState<string | null>(null);
   const accountRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -39,7 +37,6 @@ export default function NvHeader() {
 
   useEffect(() => {
     setAccountOpen(false);
-    setMenuOpen(false);
   }, [pathname]);
 
   useEffect(() => {
@@ -165,29 +162,17 @@ export default function NvHeader() {
                 <Link href="/login" className="nv-header-login nv-hide-mobile">
                   Se connecter
                 </Link>
-                <Link href="/register" className="nv-btn nv-btn-outline">
+                <Link href="/register" className="nv-btn nv-btn-outline nv-hide-mobile">
                   Créer mon compte
+                </Link>
+                <Link href="/login" className="nv-login-icon" aria-label="Se connecter" title="Se connecter">
+                  <i className="fi fi-rr-user" aria-hidden="true" />
                 </Link>
               </>
             )}
-            <button
-              type="button"
-              className="nv-burger"
-              aria-label="Ouvrir le menu"
-              aria-expanded={menuOpen}
-              onClick={() => setMenuOpen((v) => !v)}
-            >
-              <i className="fi fi-rr-menu-burger" aria-hidden="true" />
-            </button>
           </div>
         </div>
       </div>
-      <MobileManuSidebar
-        isMobileMenuOpen={menuOpen}
-        closeMobileManu={() => setMenuOpen(false)}
-        toggleMainMenu={(k: any) => setActiveMainMenu((p) => (p === k ? null : k))}
-        activeMainMenu={activeMainMenu}
-      />
       <BottomNavMobile />
     </>
   );

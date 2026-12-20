@@ -304,14 +304,15 @@
   color: var(--nv-violet);
   font-size: 14px;
 }
-.nv-burger {
+/* Icône « Se connecter » (mobile uniquement) */
+.nv-login-icon {
   display: none;
   width: 44px;
   height: 44px;
   border-radius: 10px;
   border: 1px solid var(--nv-line);
   background: #fff;
-  color: var(--nv-violet);
+  color: var(--nv-violet) !important;
   font-size: 20px;
   align-items: center;
   justify-content: center;
@@ -328,8 +329,15 @@
   .nv-hide-mobile {
     display: none !important;
   }
-  .nv-burger {
+  .nv-login-icon {
     display: inline-flex;
+  }
+  /* Le menu du compte défile au lieu de passer sous la barre du bas */
+  .nv-account-menu {
+    max-width: calc(100vw - 24px);
+    max-height: calc(100vh - 76px - var(--nv-bottomnav, 64px));
+    max-height: calc(100dvh - 76px - var(--nv-bottomnav, 64px));
+    overflow-y: auto;
   }
   .nv-header-actions {
     gap: 8px;
