@@ -161,7 +161,7 @@ function EventsSection({ mobile }: { mobile: boolean }) {
         {!data && !error ? (
           <Loading />
         ) : events.length ? (
-          <div className="nv-grid nv-grid-4">
+          <div className="nv-grid nv-grid-4 nv-home-events">
             {events.map((e: any) => (
               <NvEventCard key={e.id} event={e} />
             ))}

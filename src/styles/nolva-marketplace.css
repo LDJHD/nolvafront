@@ -734,6 +734,21 @@
     padding: 8px;
     font-size: 13px;
   }
+  /* Accueil : un événement par ligne, carte en taille normale */
+  .nv-grid-4.nv-home-events {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+  .nv-home-events .nv-card-body {
+    padding: 14px 16px 16px;
+  }
+  .nv-home-events .nv-card-title {
+    font-size: 16px;
+  }
+  .nv-home-events .nv-card-actions .nv-btn {
+    padding: 10px;
+    font-size: 14px;
+  }
 }
 
 /* ─── Carte Salle ─── */
