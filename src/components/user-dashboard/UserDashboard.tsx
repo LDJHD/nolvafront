@@ -10,7 +10,7 @@ import Link from "next/link";
 import { ClientOverview, OrganizerStats } from "./UserOverview";
 import { money } from "../dashkit/charts";
 import { DashShell, useTab } from "../dashkit/kit";
-import { clientNav } from "../dashkit/shell";
+import { clientNav, organizerNav } from "../dashkit/shell";
 import { DataTable, RowMenu, fetchAll } from "../dashkit/table";
 import { Col, Form, Modal, Row } from "react-bootstrap";
 import { emptyTicketRow, type TicketDraft } from "@/lib/eventPublishGuide";
@@ -28,12 +28,15 @@ function ticketPaymentLabel(t: any): string {
   return "En attente de paiement";
 }
 
-const UserDashboard = () => {
+const UserDashboard = ({ organizer = false }: { organizer?: boolean } = {}) => {
   const [reservations, setReservations] = useState<any[]>([]);
   const [quoteRequests, setQuoteRequests] = useState<any[]>([]);
   const [tickets, setTickets] = useState<any[]>([]);
   const [myEvents, setMyEvents] = useState<any[]>([]);
-  const [activeTab, setActiveTab] = useTab(["overview", "reservations", "quotes", "tickets", "events", "organizer"], "overview");
+  const [activeTab, setActiveTab] = useTab(
+    organizer ? ["organizer", "events"] : ["overview", "reservations", "quotes", "tickets", "events", "organizer"],
+    organizer ? "organizer" : "overview"
+  );
   const [totals, setTotals] = useState<Record<string, number>>({});
   const [change, setChange] = useState<{ event: any; kind: "move" | "cancel"; value: string; busy?: boolean; error?: string } | null>(null);
   const [resend, setResend] = useState<{ id: number; ok: boolean; msg: string } | null>(null);
@@ -538,8 +541,8 @@ const UserDashboard = () => {
   return (
     <>
     <DashShell
-      spaceKey="client"
-      nav={clientNav(untreatedCount)}
+      spaceKey={organizer ? "organizer" : "client"}
+      nav={organizer ? organizerNav() : clientNav(untreatedCount)}
       active={activeTab}
       onSelect={setActiveTab}
       title={titles[activeTab][0]}
@@ -556,7 +559,7 @@ const UserDashboard = () => {
         ) : undefined
       }
     >
-            {activeTab === "overview" && <ClientOverview go={setActiveTab} pendingBookings={untreatedCount} />}
+            {!organizer && activeTab === "overview" && <ClientOverview go={setActiveTab} pendingBookings={untreatedCount} />}
             {activeTab === "organizer" && <OrganizerStats go={setActiveTab} />}
             {activeTab === "reservations" && (
               <DataTable

@@ -10,6 +10,7 @@ import { RootState } from "@/store";
 import { setCredentials } from "@/store/reducers/authSlice";
 import { authApi } from "@/lib/api";
 import { getBackendUrl } from "@/lib/apiConfig";
+import { roleHome } from "@/lib/roleHome";
 
 /** Retour après connexion : uniquement un chemin interne (pas de redirection externe). */
 function safeRedirect(): string | null {
@@ -33,9 +34,7 @@ const LoginPage = () => {
   if (isAuthenticated) {
     const back = safeRedirect();
     if (back) router.push(back);
-    else if (userRole === "admin") router.push("/admin");
-    else if (userRole === "provider") router.push("/vendor-dashboard");
-    else router.push("/home");
+    else router.push(roleHome(userRole));
     return null;
   }
 
@@ -60,12 +59,8 @@ const LoginPage = () => {
       const back = safeRedirect();
       if (back) {
         router.push(back);
-      } else if (user.role === "admin") {
-        router.push("/admin");
-      } else if (user.role === "provider") {
-        router.push("/vendor-dashboard");
       } else {
-        router.push("/home");
+        router.push(roleHome(user.role));
       }
     } catch (err: any) {
       const msg = err?.response?.data?.message || "Email/téléphone ou mot de passe incorrect.";

@@ -7,6 +7,7 @@ import { useDispatch, useSelector } from "react-redux";
 import { RootState } from "@/store";
 import { initFromStorage, logout } from "@/store/reducers/authSlice";
 import { accountDisplayName } from "@/lib/accountDisplay";
+import { roleHome, roleHomeLabel } from "@/lib/roleHome";
 import NotificationBell from "@/components/notifications/NotificationBell";
 import MobileManuSidebar from "@/components/model/MobileManuSidebar";
 import BottomNavMobile from "@/components/model/BottomNavMobile";
@@ -58,6 +59,8 @@ export default function NvHeader() {
   const displayName = accountDisplayName(user);
   const initial = (displayName || "N").trim().charAt(0).toUpperCase();
   const role = user?.role;
+  const homeHref = roleHome(role);
+  const plainUser = !role || role === "user";
 
   const handleLogout = () => {
     setAccountOpen(false);
@@ -91,6 +94,9 @@ export default function NvHeader() {
           <div className="nv-header-actions">
             {isAuthenticated ? (
               <>
+                <Link href={homeHref} className="nv-btn nv-btn-outline nv-hide-mobile">
+                  Mon espace
+                </Link>
                 <NotificationBell />
                 <div className="nv-account" ref={accountRef}>
                   <button
@@ -112,27 +118,29 @@ export default function NvHeader() {
                         <strong>{displayName}</strong>
                         {user?.email || user?.phone || ""}
                       </div>
-                      {role === "admin" && (
-                        <Link href="/admin" role="menuitem">
-                          <i className="fi fi-rr-settings" aria-hidden="true" /> Administration
+                      <Link href={homeHref} role="menuitem">
+                        <i className={`fi ${role === "admin" ? "fi-rr-settings" : "fi-rr-apps"}`} aria-hidden="true" /> {roleHomeLabel(role)}
+                      </Link>
+                      {!plainUser && (
+                        <Link href="/user-dashboard" role="menuitem">
+                          <i className="fi fi-rr-ticket" aria-hidden="true" /> Espace client
                         </Link>
                       )}
-                      {role === "provider" && (
-                        <Link href="/vendor-dashboard" role="menuitem">
-                          <i className="fi fi-rr-apps" aria-hidden="true" /> Tableau de bord prestataire
-                        </Link>
+                      <Link href="/espace-organisateur" role="menuitem">
+                        <i className="fi fi-rr-chart-line-up" aria-hidden="true" /> Espace organisateur
+                      </Link>
+                      {!plainUser && (
+                        <>
+                          <Link href="/user-dashboard?tab=tickets" role="menuitem">
+                            <i className="fi fi-rr-ticket" aria-hidden="true" /> Mes billets
+                          </Link>
+                          <Link href="/user-dashboard?tab=reservations" role="menuitem">
+                            <i className="fi fi-rr-calendar" aria-hidden="true" /> Mes réservations
+                          </Link>
+                        </>
                       )}
                       <Link href="/mes-demandes" role="menuitem">
                         <i className="fi fi-rr-inbox" aria-hidden="true" /> Mes demandes
-                      </Link>
-                      <Link href="/user-dashboard?tab=tickets" role="menuitem">
-                        <i className="fi fi-rr-ticket" aria-hidden="true" /> Mes billets
-                      </Link>
-                      <Link href="/user-dashboard" role="menuitem">
-                        <i className="fi fi-rr-apps" aria-hidden="true" /> Mon espace
-                      </Link>
-                      <Link href="/user-dashboard?tab=reservations" role="menuitem">
-                        <i className="fi fi-rr-calendar" aria-hidden="true" /> Mes réservations
                       </Link>
                       <Link href="/user-profile" role="menuitem">
                         <i className="fi fi-rr-user" aria-hidden="true" /> Mon profil

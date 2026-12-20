@@ -20,7 +20,7 @@ const MobileManuSidebar = ({ isMobileMenuOpen, closeMobileManu, toggleMainMenu, 
       ? "/admin"
       : user?.role === "provider"
         ? "/vendor-dashboard"
-        : "/user-profile";
+        : "/user-dashboard";
 
   useEffect(() => {
     dispatch(initFromStorage());
@@ -98,9 +98,19 @@ const MobileManuSidebar = ({ isMobileMenuOpen, closeMobileManu, toggleMainMenu, 
                         <>
                           <li>
                             <Link href={accountHref} onClick={closeMobileManu}>
-                              {user?.role === "provider" ? "Tableau de bord" : user?.role === "admin" ? "Administration" : "Mon profil"}
+                              {user?.role === "provider" ? "Tableau de bord prestataire" : user?.role === "admin" ? "Administration" : "Mon espace"}
                             </Link>
                           </li>
+                          {user?.role !== "admin" && (
+                            <li>
+                              <Link href="/espace-organisateur" onClick={closeMobileManu}>Espace organisateur</Link>
+                            </li>
+                          )}
+                          {user?.role && user.role !== "user" && (
+                            <li>
+                              <Link href="/user-dashboard" onClick={closeMobileManu}>Espace client</Link>
+                            </li>
+                          )}
                           <li>
                             <Link href="/user-profile" onClick={closeMobileManu}>Mon profil</Link>
                           </li>

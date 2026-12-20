@@ -4,6 +4,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useDispatch } from "react-redux";
 import { setCredentials } from "@/store/reducers/authSlice";
 import { authApi } from "@/lib/api";
+import { roleHome } from "@/lib/roleHome";
 import Spinner from "@/components/button/Spinner";
 
 export default function AuthCallbackPage() {
@@ -28,9 +29,7 @@ export default function AuthCallbackPage() {
       .then((res) => {
         const user = res.data;
         dispatch(setCredentials({ user, token }));
-        if (user.role === "admin") router.push("/admin");
-        else if (user.role === "provider") router.push("/vendor-dashboard");
-        else router.push("/home");
+        router.push(roleHome(user.role));
       })
       .catch(() => {
         localStorage.removeItem("nolva_token");

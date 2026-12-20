@@ -7,6 +7,7 @@ import { RootState } from "@/store";
 import { logout, initFromStorage } from "@/store/reducers/authSlice";
 import { authApi } from "@/lib/api";
 import { accountDisplayName } from "@/lib/accountDisplay";
+import { roleHome } from "@/lib/roleHome";
 import NotificationBell from "@/components/notifications/NotificationBell";
 
 export default function NolvaHeader() {
@@ -97,6 +98,13 @@ export default function NolvaHeader() {
                 Mon espace
               </Link>
             )}
+            {isAuthenticated && user?.role !== "admin" && user?.role !== "provider" && (
+              <Link href={roleHome(user?.role)} style={{ color: "#1A1A1A", textDecoration: "none", fontWeight: 500, fontSize: "15px" }}
+                onMouseEnter={e => (e.currentTarget.style.color = "var(--nolva-gold)")}
+                onMouseLeave={e => (e.currentTarget.style.color = "#1A1A1A")}>
+                Mon espace
+              </Link>
+            )}
           </nav>
 
           {/* Boutons droite */}
@@ -131,14 +139,17 @@ export default function NolvaHeader() {
                   ) : user?.role === "provider" ? (
                     <>
                       <li><Link className="dropdown-item" href="/vendor-dashboard">Mon tableau de bord</Link></li>
+                      <li><Link className="dropdown-item" href="/user-dashboard">Espace client</Link></li>
+                      <li><Link className="dropdown-item" href="/espace-organisateur">Espace organisateur</Link></li>
                       <li><Link className="dropdown-item" href="/vendor-profile">Mon profil</Link></li>
                       <li><Link className="dropdown-item" href="/notifications">Notifications</Link></li>
                     </>
                   ) : (
                     <>
-                      <li><Link className="dropdown-item" href="/user-dashboard">Mon compte</Link></li>
-                      <li><Link className="dropdown-item" href="/user-dashboard">Mes réservations</Link></li>
-                      <li><Link className="dropdown-item" href="/user-dashboard">Mes billets</Link></li>
+                      <li><Link className="dropdown-item" href="/user-dashboard">Mon espace</Link></li>
+                      <li><Link className="dropdown-item" href="/espace-organisateur">Espace organisateur</Link></li>
+                      <li><Link className="dropdown-item" href="/user-dashboard?tab=reservations">Mes réservations</Link></li>
+                      <li><Link className="dropdown-item" href="/user-dashboard?tab=tickets">Mes billets</Link></li>
                       <li><Link className="dropdown-item" href="/notifications">Notifications</Link></li>
                     </>
                   )}

@@ -309,10 +309,16 @@ export default function VendorDeshboard() {
 
   if (!allowed) {
     return (
-      <div className="container py-5 text-center">
-        <p>
-          Accès réservé aux prestataires. <Link href="/login?redirect=/vendor-dashboard">Se connecter</Link>
-        </p>
+      <div className="dk-splash" role="alert">
+        <img src="/assets/img/logo/nolva-logo-blanc.png" alt="NOLVA" />
+        {isAuthenticated ? (
+          <>
+            <span>Cet espace est réservé aux comptes prestataires.</span>
+            <Link href={user?.role === "admin" ? "/admin" : "/user-dashboard"}>Ouvrir mon espace</Link>
+          </>
+        ) : (
+          <Link href="/login?redirect=/vendor-dashboard">Se connecter</Link>
+        )}
       </div>
     );
   }

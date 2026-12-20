@@ -16,11 +16,18 @@ type Space = { key: string; label: string; hint: string; icon: string; href: str
 const SPACES: Record<string, Space> = {
   admin: { key: "admin", label: "Administration", hint: "Piloter la plateforme", icon: "fi-rr-shield-check", href: "/admin" },
   provider: { key: "provider", label: "Espace prestataire", hint: "Demandes, réservations, revenus", icon: "fi-rr-briefcase", href: "/vendor-dashboard" },
-  client: { key: "client", label: "Espace client", hint: "Billets, réservations, événements", icon: "fi-rr-ticket", href: "/user-dashboard" },
+  client: { key: "client", label: "Espace client", hint: "Billets, réservations, demandes", icon: "fi-rr-ticket", href: "/user-dashboard" },
+  organizer: { key: "organizer", label: "Espace organisateur", hint: "Événements, ventes et audience", icon: "fi-rr-chart-line-up", href: "/espace-organisateur" },
   venue: { key: "venue", label: "Gestion de salles", hint: "Salles, agenda, demandes", icon: "fi-rr-building", href: "/espace-salles" },
   rental: { key: "rental", label: "Location de matériel", hint: "Catalogue, stocks, devis", icon: "fi-rr-box-alt", href: "/espace-location" },
 };
-const spacesOf = (role?: string) => (role === "admin" ? ["admin", "client"] : role === "provider" ? ["provider", "client", "venue", "rental"] : ["client", "venue", "rental"]).map((k) => SPACES[k]);
+const spacesOf = (role?: string) =>
+  (role === "admin"
+    ? ["admin", "client", "organizer"]
+    : role === "provider"
+      ? ["provider", "client", "organizer", "venue", "rental"]
+      : ["client", "organizer", "venue", "rental"]
+  ).map((k) => SPACES[k]);
 
 /* ─────────────── Menus client et prestataire (partagés avec les pages du compte) ─────────────── */
 export const clientNav = (pendingBookings = 0): NavGroup[] => [
@@ -37,8 +44,8 @@ export const clientNav = (pendingBookings = 0): NavGroup[] => [
   {
     title: "Organisateur",
     items: [
-      { key: "organizer", label: "Ventes et audience", icon: "fi-rr-chart-line-up" },
-      { key: "events", label: "Mes événements", icon: "fi-rr-calendar" },
+      { key: "organizer", label: "Ventes et audience", icon: "fi-rr-chart-line-up", href: "/espace-organisateur" },
+      { key: "events", label: "Mes événements", icon: "fi-rr-calendar", href: "/espace-organisateur?tab=events" },
     ],
   },
   ACCOUNT,
@@ -50,6 +57,24 @@ const ACCOUNT: NavGroup = {
     { key: "account", label: "Mon profil", icon: "fi-rr-user", href: "/user-profile" },
   ],
 };
+/** Menu dédié à l'espace organisateur (événements, ventes et audience). */
+export const organizerNav = (): NavGroup[] => [
+  {
+    title: "Organisateur",
+    items: [
+      { key: "organizer", label: "Ventes et audience", icon: "fi-rr-chart-line-up" },
+      { key: "events", label: "Mes événements", icon: "fi-rr-calendar" },
+    ],
+  },
+  {
+    title: "Mes achats",
+    items: [
+      { key: "tickets", label: "Mes billets", icon: "fi-rr-ticket", href: "/user-dashboard?tab=tickets" },
+      { key: "reservations", label: "Mes réservations", icon: "fi-rr-calendar-check", href: "/user-dashboard?tab=reservations" },
+    ],
+  },
+  ACCOUNT,
+];
 export const providerNav = (todo = 0): NavGroup[] => [
   {
     title: "Activité",
@@ -86,7 +111,7 @@ export function useDismiss(open: boolean, close: () => void) {
 const plain = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
 type Props = {
-  /** Espace affiché : admin, provider, client, venue ou rental */
+  /** Espace affiché : admin, provider, client, organizer, venue ou rental */
   spaceKey: string;
   name?: string;
   avatar?: string | null;
