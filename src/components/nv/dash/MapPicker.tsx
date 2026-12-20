@@ -21,6 +21,20 @@ const toLatLng = (x: number, y: number, z: number) => {
 };
 const num = (v: unknown) => (v === "" || v === null || v === undefined || Number.isNaN(Number(v)) ? null : Number(v));
 
+/** Tuiles OpenStreetMap visibles pour la fenêtre courante. */
+function visibleTiles(left: number, top: number, width: number, height: number, zoom: number) {
+  const max = 2 ** zoom;
+  const tiles: { key: string; src: string; x: number; y: number }[] = [];
+  for (let tx = Math.floor(left / TILE); tx <= Math.floor((left + width) / TILE); tx++) {
+    for (let ty = Math.floor(top / TILE); ty <= Math.floor((top + height) / TILE); ty++) {
+      if (ty < 0 || ty >= max) continue;
+      const wx = ((tx % max) + max) % max;
+      tiles.push({ key: `${zoom}-${tx}-${ty}`, src: `https://tile.openstreetmap.org/${zoom}/${wx}/${ty}.png`, x: tx * TILE - left, y: ty * TILE - top });
+    }
+  }
+  return tiles;
+}
+
 export default function MapPicker({
   lat,
   lng,
@@ -59,15 +73,7 @@ export default function MapPicker({
   const c = toPx(center.lat, center.lng, zoom);
   const left = c.x - w / 2;
   const top = c.y - height / 2;
-  const max = 2 ** zoom;
-  const tiles: { key: string; src: string; x: number; y: number }[] = [];
-  for (let tx = Math.floor(left / TILE); tx <= Math.floor((left + w) / TILE); tx++) {
-    for (let ty = Math.floor(top / TILE); ty <= Math.floor((top + height) / TILE); ty++) {
-      if (ty < 0 || ty >= max) continue;
-      const wx = ((tx % max) + max) % max;
-      tiles.push({ key: `${zoom}-${tx}-${ty}`, src: `https://tile.openstreetmap.org/${zoom}/${wx}/${ty}.png`, x: tx * TILE - left, y: ty * TILE - top });
-    }
-  }
+  const tiles = visibleTiles(left, top, w, height, zoom);
   const pin = has ? toPx(pLat!, pLng!, zoom) : null;
 
   const down = (e: React.PointerEvent) => {
