@@ -22,7 +22,7 @@ export default function MediaManager({
   single = false,
   label,
 }: {
-  ownerType: "venue" | "space" | "agency" | "product" | "pack";
+  ownerType: "venue" | "space" | "agency" | "product" | "pack" | "site";
   ownerId: number;
   items: Item[];
   onChange: () => void;

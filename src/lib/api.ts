@@ -51,6 +51,15 @@ export const authApi = {
   deleteAccount: () => api.delete('/auth/account'),
 }
 
+// ─── Site vitrine (nolva.org/site/{slug}) ─────────────────
+export const sitesApi = {
+  mine: () => api.get('/my/site'),
+  save: (data: { settings?: any; slug?: string; status?: 'published' | 'draft' }) => api.put('/my/site', data),
+  slugCheck: (slug: string) => api.get('/my/site/slug-check', { params: { slug } }),
+  adminList: (q?: string) => api.get('/admin/sites', { params: { q } }),
+  adminStatus: (id: number, status: 'published' | 'draft' | 'suspended') => api.put(`/admin/sites/${id}/status`, { status }),
+}
+
 // ─── Prestataires ─────────────────────────────────────────
 export const providersApi = {
   list: (params?: any) => api.get('/providers', { params }),

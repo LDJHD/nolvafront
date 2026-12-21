@@ -128,6 +128,11 @@ const ProviderProfilePage = () => {
                   <i className="fi fi-rr-paper-plane"></i> Demander un devis
                 </Link>
               )}
+              {provider.site_slug && (
+                <a href={`/site/${provider.site_slug}`} className="gi-btn-2 ms-2" style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                  <i className="fi fi-rr-globe"></i> Voir son site
+                </a>
+              )}
             </div>
           </div>
         </div>

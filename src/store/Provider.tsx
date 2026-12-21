@@ -20,9 +20,13 @@ function AuthBootstrap({ children }: { children: React.ReactNode }) {
 function Providers({ children }: { children: React.ReactNode }) {
   return (
     <Provider store={store}>
-      <PersistGate loading={null} persistor={persistor}>
-        <AuthBootstrap>{children}</AuthBootstrap>
-      </PersistGate>
+      {/*
+        Enfant en fonction : le contenu est rendu tout de suite, côté serveur compris.
+        Avec loading={null}, le HTML envoyé aux moteurs de recherche était vide
+        (l'état n'est jamais restauré côté serveur). Les états persistés (panier,
+        filtres, thème…) sont appliqués dès leur restauration dans le navigateur.
+      */}
+      <PersistGate persistor={persistor}>{() => <AuthBootstrap>{children}</AuthBootstrap>}</PersistGate>
     </Provider>
   );
 }

@@ -53,6 +53,7 @@ export const clientNav = (pendingBookings = 0): NavGroup[] => [
 const ACCOUNT: NavGroup = {
   title: "Compte",
   items: [
+    { key: "site", label: "Mon site vitrine", icon: "fi-rr-globe", href: "/mon-site" },
     { key: "notifications", label: "Notifications", icon: "fi-rr-bell", href: "/notifications" },
     { key: "account", label: "Mon profil", icon: "fi-rr-user", href: "/user-profile" },
   ],

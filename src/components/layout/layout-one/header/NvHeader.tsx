@@ -142,6 +142,9 @@ export default function NvHeader() {
                       <Link href="/user-profile" role="menuitem">
                         <i className="fi fi-rr-user" aria-hidden="true" /> Mon profil
                       </Link>
+                      <Link href="/mon-site" role="menuitem">
+                        <i className="fi fi-rr-globe" aria-hidden="true" /> Mon site vitrine
+                      </Link>
                       <hr />
                       <Link href="/espace-salles" role="menuitem">
                         <i className="fi fi-rr-building" aria-hidden="true" /> Gérer mes salles
