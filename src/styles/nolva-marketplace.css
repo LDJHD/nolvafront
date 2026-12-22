@@ -290,6 +290,11 @@
 .nv-account-menu button:hover {
   background: var(--nv-lavender);
 }
+.nv-account-menu a.nv-account-cta {
+  color: var(--nv-violet) !important;
+  font-weight: 700;
+  background: var(--nv-lavender);
+}
 .nv-account-menu hr {
   margin: 6px 0;
   border-color: var(--nv-line);

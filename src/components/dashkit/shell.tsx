@@ -48,6 +48,7 @@ export const clientNav = (pendingBookings = 0): NavGroup[] => [
       { key: "events", label: "Mes événements", icon: "fi-rr-calendar", href: "/espace-organisateur?tab=events" },
     ],
   },
+  { title: "Professionnel", items: [{ key: "become", label: "Passer en compte prestataire", icon: "fi-rr-briefcase", href: "/devenir-prestataire" }] },
   ACCOUNT,
 ];
 const ACCOUNT: NavGroup = {
@@ -126,8 +127,12 @@ type Props = {
 };
 
 /** Structure de l'application de gestion : menu fixe, barre d'outils et zone de travail plein écran. */
-export function DashShell({ spaceKey, name, avatar, nav, active, onSelect, title, sub, actions, children }: Props) {
+export function DashShell({ spaceKey, name, avatar, nav: navIn, active, onSelect, title, sub, actions, children }: Props) {
   const user: any = useSelector((s: RootState) => s.auth.user);
+  // « Passer en compte prestataire » : uniquement pour un compte client
+  const nav = navIn
+    .map((g) => ({ ...g, items: g.items.filter((i) => i.key !== "become" || user?.role === "user") }))
+    .filter((g) => g.items.length);
   const dispatch = useDispatch();
   const router = useRouter();
   const space = SPACES[spaceKey] || SPACES.client;

@@ -49,6 +49,8 @@ export const authApi = {
   me: () => api.get('/auth/me'),
   updateProfile: (data: any) => api.put('/auth/profile', data),
   deleteAccount: () => api.delete('/auth/account'),
+  /** Compte client → compte prestataire (fiche complétée puis activée). */
+  becomeProvider: (data: any) => api.post('/user/become-provider', data),
 }
 
 // ─── Site vitrine (nolva.org/site/{slug}) ─────────────────

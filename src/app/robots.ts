@@ -18,6 +18,7 @@ export default function robots(): MetadataRoute.Robots {
           "/espace-salles",
           "/espace-location",
           "/mon-site",
+          "/devenir-prestataire",
           "/mes-demandes",
           "/notifications",
           "/user-profile",

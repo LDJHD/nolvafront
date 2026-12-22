@@ -145,6 +145,11 @@ export default function NvHeader() {
                       <Link href="/mon-site" role="menuitem">
                         <i className="fi fi-rr-globe" aria-hidden="true" /> Mon site vitrine
                       </Link>
+                      {role === "user" && (
+                        <Link href="/devenir-prestataire" role="menuitem" className="nv-account-cta">
+                          <i className="fi fi-rr-briefcase" aria-hidden="true" /> Passer en compte prestataire
+                        </Link>
+                      )}
                       <hr />
                       <Link href="/espace-salles" role="menuitem">
                         <i className="fi fi-rr-building" aria-hidden="true" /> Gérer mes salles

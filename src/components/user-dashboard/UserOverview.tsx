@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { useSelector } from "react-redux";
+import type { RootState } from "@/store";
 import { QUOTE_LABELS, statsApi } from "@/lib/stats";
 import { Agenda, FocusCard, Shortcuts, Wallet } from "../dashkit/blocks";
 import { C, Donut, fmt, money } from "../dashkit/charts";
@@ -11,8 +13,23 @@ const dayOf = (iso: string) => new Date(`${iso.slice(0, 10)}T12:00:00Z`);
 /** Vue d'ensemble d'un client : ses achats et demandes. */
 export function ClientOverview({ go, pendingBookings }: { go: (tab: string) => void; pendingBookings: number }) {
   const { range, setRange, data: d, busy, error, reload } = useStats(statsApi.user, "365");
+  const role = useSelector((s: RootState) => (s.auth.user as any)?.role);
   return (
     <>
+      {role === "user" && (
+        <div className="dk-become">
+          <span className="dk-become-icon" aria-hidden="true">
+            <i className="fi fi-rr-briefcase" />
+          </span>
+          <div>
+            <strong>Vous proposez un service pour les événements ?</strong>
+            <p>DJ, traiteur, photographe, décorateur… Passez en compte prestataire pour recevoir des demandes de devis et être payé en toute sécurité.</p>
+          </div>
+          <Link href="/devenir-prestataire" className="dk-btn is-main">
+            Passer en compte prestataire
+          </Link>
+        </div>
+      )}
       <Shortcuts
         items={[
           { label: "Trouver un événement", hint: "Concerts, soirées, salons", icon: "fi-rr-ticket", href: "/evenements" },
