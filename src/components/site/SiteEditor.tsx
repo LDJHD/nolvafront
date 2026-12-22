@@ -311,6 +311,14 @@ export default function SiteEditor() {
             />
           </div>
           {slugState && <p className={`se-hint ${slugState.ok ? "is-ok" : "is-bad"}`}>{slugState.text}</p>}
+          {!published && !suspended && (
+            <p className="se-hint is-bad">
+              Votre site est en brouillon : ce lien affichera « pas encore en ligne » tant que vous n’avez pas cliqué sur « Publier ».
+            </p>
+          )}
+          {slug !== data.site.slug && (
+            <p className="se-hint is-bad">Nouvelle adresse pas encore enregistrée : le lien copié reste {PUBLIC_HOST}/site/{data.site.slug}.</p>
+          )}
           <div className="se-row">
             <button type="button" className="nv-btn nv-btn-outline nv-btn-sm" onClick={copy}>
               {copied ? "Lien copié" : "Copier le lien"}

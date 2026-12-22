@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { cache } from "react";
+import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
 import SiteView, { siteMedia, type SiteData } from "@/components/site/SiteView";
 import SiteViewPing from "@/components/site/SiteViewPing";
@@ -8,19 +10,50 @@ import { absoluteUrl, breadcrumbJsonLd, clip, offerJsonLd, pageMeta, SITE_URL, u
 
 type Params = { params: Promise<{ slug: string }> };
 
-/** Site publié, mis en cache une minute (les modifications apparaissent vite). */
-async function load(slug: string): Promise<(SiteData & { redirect?: string }) | null> {
-  try {
-    const res = await fetch(`${getServerApiUrl()}/sites/${encodeURIComponent(slug)}?no_view=1`, {
-      next: { revalidate: 60, tags: [`site-${slug}`] },
-      signal: AbortSignal.timeout(6000),
-    });
-    if (!res.ok) return null;
-    return await res.json();
-  } catch {
-    return null;
+type Loaded = (SiteData & { redirect?: string }) | { unpublished: true } | null;
+
+class SiteUnavailableError extends Error {}
+
+/**
+ * Site publié, mis en cache une minute (les modifications apparaissent vite).
+ * Seule une vraie réponse 404 de l'API donne « page introuvable ». Une API lente
+ * ou en erreur ne doit jamais produire un 404 : il serait mis en cache et un site
+ * bien en ligne apparaîtrait introuvable. On réessaie, puis on lève une erreur ;
+ * Next continue alors de servir la dernière version en cache, s'il y en a une.
+ * `cache` évite d'interroger l'API deux fois (métadonnées + page).
+ */
+const load = cache(async (slug: string): Promise<Loaded> => {
+  const url = `${getServerApiUrl()}/sites/${encodeURIComponent(slug)}?no_view=1&soft=1`;
+  let lastError: unknown = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const res = await fetch(url, {
+        next: { revalidate: 60, tags: [`site-${slug}`] },
+        signal: AbortSignal.timeout(attempt === 0 ? 12000 : 20000),
+      });
+      if (res.ok) {
+        let body = await res.json();
+        // « Absent » peut venir du cache alors que le site vient d'être publié :
+        // on revérifie en direct (réponse légère) pour qu'il apparaisse aussitôt.
+        if (body?.missing) {
+          const fresh = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(12000) }).catch(() => null);
+          if (fresh?.ok) body = await fresh.json();
+        }
+        if (body?.missing === "unpublished") return { unpublished: true };
+        if (body?.missing) return null;
+        return body;
+      }
+      if (res.status === 404) return null;
+      lastError = new Error(`API ${res.status}`);
+    } catch (err) {
+      lastError = err;
+    }
   }
-}
+  console.error(`[site/${slug}] API indisponible :`, lastError);
+  throw new SiteUnavailableError("Site momentanément indisponible");
+});
+
+const isSite = (d: Loaded): d is SiteData & { redirect?: string } => Boolean(d && !("unpublished" in d));
 
 const seoTitle = (d: SiteData) => {
   const s = d.settings;
@@ -40,8 +73,16 @@ const seoDescription = (d: SiteData) => {
 
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { slug } = await params;
-  const d = await load(slug);
-  if (!d || d.redirect) return { title: "Site introuvable | NOLVA", robots: { index: false, follow: false } };
+  let d: Loaded;
+  try {
+    d = await load(slug);
+  } catch {
+    return { title: "Site momentanément indisponible | NOLVA", robots: { index: false, follow: false } };
+  }
+  if (!isSite(d) || d.redirect) {
+    const title = d && "unpublished" in d ? "Site pas encore publié | NOLVA" : "Site introuvable | NOLVA";
+    return { title, robots: { index: false, follow: false } };
+  }
   const s = d.settings;
   const image = d.media.cover || d.media.gallery[0]?.url || d.media.logo;
   const meta = pageMeta({
@@ -135,13 +176,35 @@ function jsonLd(d: SiteData) {
 export default async function SitePage({ params }: Params) {
   const { slug } = await params;
   const d = await load(slug);
-  if (d?.redirect) permanentRedirect(`/site/${d.redirect}`);
-  if (!d) notFound();
+  if (d && "unpublished" in d) return <Unpublished />;
+  if (!isSite(d)) notFound();
+  if (d.redirect) permanentRedirect(`/site/${d.redirect}`);
   return (
     <>
       <JsonLd data={jsonLd(d)} />
       <SiteView data={d} />
       <SiteViewPing slug={d.site.slug} />
     </>
+  );
+}
+
+/** Le site existe mais son propriétaire ne l'a pas (encore) mis en ligne. */
+function Unpublished() {
+  return (
+    <main style={{ minHeight: "70vh", display: "grid", placeItems: "center", padding: "48px 20px", textAlign: "center" }}>
+      <div style={{ maxWidth: 480 }}>
+        <h1 style={{ fontSize: 26, fontWeight: 800, color: "#27143f", marginBottom: 12 }}>Ce site n’est pas encore en ligne</h1>
+        <p style={{ color: "#5d5866", lineHeight: 1.6, marginBottom: 24 }}>
+          Son propriétaire le prépare encore sur NOLVA. Revenez un peu plus tard. Si c’est votre site, ouvrez l’éditeur et
+          cliquez sur « Publier ».
+        </p>
+        <Link href="/mon-site" className="nv-btn nv-btn-violet" style={{ marginRight: 8 }}>
+          Ouvrir mon éditeur
+        </Link>
+        <Link href="/prestataires" className="nv-btn nv-btn-outline">
+          Voir les prestataires
+        </Link>
+      </div>
+    </main>
   );
 }
